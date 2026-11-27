@@ -1,5 +1,7 @@
 #include "overview.h"
+#include "literal_matcher.h"
 
+#include <cstdint>
 #include <stdexcept>
 #include <string_view>
 
@@ -11,6 +13,7 @@ using std::size_t;
 using std::string;
 using std::string_view;
 using std::streamoff;
+using std::uint8_t;
 
 namespace {
 
@@ -69,15 +72,34 @@ void analyze_line(string_view text, bool has_newline, file_info& stats)
     stats.warn_counter += has_warn;
 }
 
+void analyze_line_candidates(string_view text, bool has_newline, file_info& stats)
+{
+    static const logq::literal_matcher matcher({"ERROR", "WARN", "WARNING"}, logq::match_mode::whole_token);
+    ++stats.lines;
+    stats.bytes += text.size() + has_newline;
+    uint8_t found[3] = {};
+    matcher.find_matches(text, found);
+    stats.error_counter += found[0];
+    stats.warn_counter += found[1] || found[2];
 }
 
-file_info analyze_file(ifstream& file)
+using line_analyzer_function = void (*)(string_view, bool, file_info&);
+
+line_analyzer_function select_line_analyzer(overview_analyzer analyzer)
+{
+    return analyzer == overview_analyzer::candidates ? analyze_line_candidates : analyze_line;
+}
+
+}
+
+file_info analyze_file(ifstream& file, overview_analyzer analyzer)
 {
     file_info stats = {};
     string line;
+    const line_analyzer_function analyze = select_line_analyzer(analyzer);
     while (getline(file, line))
     {
-        analyze_line(line, !file.eof(), stats);
+        analyze(line, !file.eof(), stats);
     }
     if (file.bad() || !file.eof())
     {
@@ -86,7 +108,7 @@ file_info analyze_file(ifstream& file)
     return stats;
 }
 
-file_info analyze_file_range(ifstream& file, streamoff begin, streamoff end)
+file_info analyze_file_range(ifstream& file, streamoff begin, streamoff end, overview_analyzer analyzer)
 {
     if (begin < 0 || end < begin)
     {
@@ -141,10 +163,11 @@ file_info analyze_file_range(ifstream& file, streamoff begin, streamoff end)
 
     const size_t bytes_to_cover = static_cast<size_t>(end - position);
     string line;
+    const line_analyzer_function analyze = select_line_analyzer(analyzer);
     while (stats.bytes < bytes_to_cover && getline(file, line))
     {
         // Read the last owned line completely even if it crosses end
-        analyze_line(line, !file.eof(), stats);
+        analyze(line, !file.eof(), stats);
     }
     if (file.bad() || (file.fail() && !file.eof()))
     {

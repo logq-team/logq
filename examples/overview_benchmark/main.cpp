@@ -1,4 +1,4 @@
-#include "lq_overview.h"
+#include "lq_overview_internal.h"
 #include "log.h"
 
 #include <algorithm>
@@ -57,7 +57,8 @@ bool collect_reference(
 {
     lq_overview_request sequential_request = request;
     sequential_request.workers = 1;
-    const int32_t status = lq_overview(&sequential_request, reference.data(), reference.size());
+    const int32_t status = logq::overview_with_analyzer(
+        &sequential_request, reference.data(), reference.size(), overview_analyzer::tokens);
     if (status != LQ_CALL_OK)
     {
         ERROR("Sequential reference returned call_status = {}", status);
@@ -106,7 +107,8 @@ bool run_benchmark(
     lq_overview_request request,
     const vector<uint32_t>& worker_counts,
     const vector<lq_file_stats>& reference,
-    vector<vector<double>>& timings
+    vector<vector<double>>& timings,
+    overview_analyzer analyzer
 )
 {
     vector<lq_file_stats> results(request.file_count);
@@ -125,7 +127,8 @@ bool run_benchmark(
             fill(results.begin(), results.end(), lq_file_stats{0, 0, 0, 0, LQ_FILE_INTERNAL_ERROR});
 
             const auto start = steady_clock::now();
-            const int32_t status = lq_overview(&request, results.data(), results.size());
+            const int32_t status = logq::overview_with_analyzer(
+                &request, results.data(), results.size(), analyzer);
             const auto finish = steady_clock::now();
 
             if (status != LQ_CALL_OK)
@@ -187,11 +190,31 @@ int main(int argc, char* argv[])
 {
     INFO("Compare repeated overview timings against sequential results");
 
+    overview_analyzer analyzer = overview_analyzer::tokens;
+    string_view analyzer_name = "tokens";
+    if (argc >= 3 && string_view(argv[1]) == "--analyzer")
+    {
+        analyzer_name = argv[2];
+        if (analyzer_name == "candidates")
+        {
+            analyzer = overview_analyzer::candidates;
+        }
+        else if (analyzer_name != "tokens")
+        {
+            ERROR("Analyzer must be tokens or candidates");
+            return 2;
+        }
+        argc -= 2;
+        argv += 2;
+    }
+
     if (argc < 3)
     {
-        ERROR("Usage: overview-benchmark WORKERS FILE [FILE ...]");
+        ERROR("Usage: overview-benchmark [--analyzer tokens|candidates] WORKERS FILE [FILE ...]");
         return 2;
     }
+
+    INFO("analyzer = {}", analyzer_name);
 
     vector<uint32_t> worker_counts = {1};
     if (!parse_worker_counts(argv[1], worker_counts))
@@ -212,7 +235,7 @@ int main(int argc, char* argv[])
     }
 
     vector<vector<double>> timings(worker_counts.size());
-    if (!run_benchmark(request, worker_counts, reference, timings))
+    if (!run_benchmark(request, worker_counts, reference, timings, analyzer))
     {
         return 1;
     }

@@ -1,4 +1,4 @@
-#include "lq_overview.h"
+#include "lq_overview_internal.h"
 #include "overview.h"
 
 #include <algorithm>
@@ -62,7 +62,12 @@ int32_t validate_request(
     return LQ_CALL_OK;
 }
 
-void process_file(const char* path, lq_file_stats& result, const file_task* task = nullptr)
+void process_file(
+    const char* path,
+    lq_file_stats& result,
+    overview_analyzer analyzer,
+    const file_task* task = nullptr
+)
 {
     result = {};
     try
@@ -75,8 +80,8 @@ void process_file(const char* path, lq_file_stats& result, const file_task* task
         }
 
         const file_info stats = task == nullptr || task->whole_file
-            ? analyze_file(file)
-            : analyze_file_range(file, task->begin, task->end);
+            ? analyze_file(file, analyzer)
+            : analyze_file_range(file, task->begin, task->end, analyzer);
         result.bytes = stats.bytes;
         result.lines = stats.lines;
         result.error_lines = stats.error_counter;
@@ -93,11 +98,15 @@ void process_file(const char* path, lq_file_stats& result, const file_task* task
     }
 }
 
-int32_t process_files_sequential(const lq_overview_request* request, lq_file_stats* results)
+int32_t process_files_sequential(
+    const lq_overview_request* request,
+    lq_file_stats* results,
+    overview_analyzer analyzer
+)
 {
     for (size_t i = 0; i < request->file_count; ++i)
     {
-        process_file(request->paths[i], results[i]);
+        process_file(request->paths[i], results[i], analyzer);
     }
     return LQ_CALL_OK;
 }
@@ -147,7 +156,11 @@ void merge_file_stats(lq_file_stats& total, const lq_file_stats& part)
     total.warn_lines += part.warn_lines;
 }
 
-int32_t process_files_parallel(const lq_overview_request* request, lq_file_stats* results)
+int32_t process_files_parallel(
+    const lq_overview_request* request,
+    lq_file_stats* results,
+    overview_analyzer analyzer
+)
 {
     const vector<file_task> tasks = make_file_tasks(request);
     if (tasks.empty())
@@ -171,7 +184,7 @@ int32_t process_files_parallel(const lq_overview_request* request, lq_file_stats
     for (size_t i = 0; i < tasks.size(); ++i)
     {
         const file_task& task = tasks[i];
-        process_file(request->paths[task.file_index], partial_results[i], &task);
+        process_file(request->paths[task.file_index], partial_results[i], analyzer, &task);
     }
 
     // The parallel loop has finished before merging results in input file order
@@ -187,10 +200,11 @@ int32_t process_files_parallel(const lq_overview_request* request, lq_file_stats
 }
 }
 
-int32_t lq_overview(
+int32_t logq::overview_with_analyzer(
     const lq_overview_request* request,
     lq_file_stats* results,
-    size_t result_capacity
+    size_t result_capacity,
+    overview_analyzer analyzer
 )
 {
     const int32_t status = validate_request(request, results, result_capacity);
@@ -199,18 +213,32 @@ int32_t lq_overview(
         return status;
     }
 
+    if (analyzer != overview_analyzer::tokens && analyzer != overview_analyzer::candidates)
+    {
+        return LQ_CALL_INVALID_ARGUMENT;
+    }
+
     try
     {
         if (request->workers == 1)
         {
-            return process_files_sequential(request, results);
+            return process_files_sequential(request, results, analyzer);
         }
 
-        return process_files_parallel(request, results);
+        return process_files_parallel(request, results, analyzer);
     }
     catch (...)
     {
         // Task allocation failures must not cross the C ABI
         return LQ_CALL_INTERNAL_ERROR;
     }
+}
+
+int32_t lq_overview(
+    const lq_overview_request* request,
+    lq_file_stats* results,
+    size_t result_capacity
+)
+{
+    return logq::overview_with_analyzer(request, results, result_capacity, overview_analyzer::tokens);
 }
