@@ -93,6 +93,18 @@ BENCH_ANALYZER=tokens сохраняет исходный анализатор �
 SPEEDUP считается относительно одного потока выбранного анализатора
 C API сохраняет исходную токенизацию
 
+AVX2 поиск по тем же шаблонам
+
+```sh
+make overview-bench BENCH_ANALYZER=simd BENCH_FILES="/path/to/logs/*.txt"
+make overview-bench-debug BENCH_ANALYZER=simd BENCH_WORKERS=2 BENCH_FILES=res/cpp/simd.log
+```
+
+SIMD отбирает кандидатов блоками по 32 байта затем используется общая проверка шаблона
+Первые байты берутся из запроса без специальных правил для ERROR и WARN
+Для режима simd нужна поддержка AVX2 процессором иначе возвращается LQ_CALL_UNSUPPORTED
+Режим candidates остаётся скалярной базой для сравнения
+
 TUI с логами в отдельном терминале
 
 Во втором терминале выполни `tty` и оставь его открытым

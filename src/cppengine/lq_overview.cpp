@@ -1,5 +1,6 @@
 #include "lq_overview_internal.h"
 #include "overview.h"
+#include "literal_matcher.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -213,9 +214,14 @@ int32_t logq::overview_with_analyzer(
         return status;
     }
 
-    if (analyzer != overview_analyzer::tokens && analyzer != overview_analyzer::candidates)
+    if (analyzer != overview_analyzer::tokens && analyzer != overview_analyzer::candidates
+        && analyzer != overview_analyzer::simd)
     {
         return LQ_CALL_INVALID_ARGUMENT;
+    }
+    if (analyzer == overview_analyzer::simd && !logq::literal_matcher::avx2_available())
+    {
+        return LQ_CALL_UNSUPPORTED;
     }
 
     try

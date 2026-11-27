@@ -1,4 +1,5 @@
 #include "lq_overview_internal.h"
+#include "literal_matcher.h"
 #include "log.h"
 
 #include <algorithm>
@@ -199,9 +200,13 @@ int main(int argc, char* argv[])
         {
             analyzer = overview_analyzer::candidates;
         }
+        else if (analyzer_name == "simd")
+        {
+            analyzer = overview_analyzer::simd;
+        }
         else if (analyzer_name != "tokens")
         {
-            ERROR("Analyzer must be tokens or candidates");
+            ERROR("Analyzer must be tokens candidates or simd");
             return 2;
         }
         argc -= 2;
@@ -210,11 +215,12 @@ int main(int argc, char* argv[])
 
     if (argc < 3)
     {
-        ERROR("Usage: overview-benchmark [--analyzer tokens|candidates] WORKERS FILE [FILE ...]");
+        ERROR("Usage: overview-benchmark [--analyzer tokens|candidates|simd] WORKERS FILE [FILE ...]");
         return 2;
     }
 
     INFO("analyzer = {}", analyzer_name);
+    INFO("AVX2 available = {}", logq::literal_matcher::avx2_available());
 
     vector<uint32_t> worker_counts = {1};
     if (!parse_worker_counts(argv[1], worker_counts))

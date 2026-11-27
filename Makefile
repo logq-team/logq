@@ -11,7 +11,7 @@ OVERVIEW_END ?= 20
 BENCH_FILES ?= $(OVERVIEW_FILE)
 BENCH_WORKERS ?= 1,2,4,8
 BENCH_ANALYZER ?= tokens
-MATCHER_SOURCE = src/cppengine/literal_matcher.cpp
+MATCHER_SOURCE = src/cppengine/literal_matcher.cpp src/cppengine/literal_matcher_avx2.cpp
 MATCHER_HEADER = src/cppengine/literal_matcher.h
 CXX_DEBUG_FLAGS = -O0 -g3 -fno-omit-frame-pointer
 
@@ -97,7 +97,7 @@ build/overview-benchmark: examples/overview_benchmark/main.cpp src/cppengine/lq_
 		examples/overview_benchmark/main.cpp src/cppengine/lq_overview.cpp src/cppengine/overview.cpp $(MATCHER_SOURCE) -o $@
 
 overview-bench-debug: build/overview-benchmark-debug
-	$(GDB) -q -ex 'break main' -ex 'break analyze_line_candidates' -ex 'break logq::literal_matcher::find_matches' -ex run \
+	$(GDB) -q -ex 'break main' -ex 'break analyze_line_candidates' -ex 'break logq::literal_matcher::find_matches' -ex 'break logq::literal_matcher::find_matches_avx2' -ex run \
 		--args ./build/overview-benchmark-debug --analyzer "$(BENCH_ANALYZER)" "$(BENCH_WORKERS)" $(BENCH_FILES)
 
 build/overview-benchmark-debug: examples/overview_benchmark/main.cpp src/cppengine/lq_overview.cpp src/cppengine/lq_overview.h src/cppengine/lq_overview_internal.h src/cppengine/overview.cpp $(MATCHER_SOURCE) src/cppengine/overview.h $(MATCHER_HEADER) Makefile src/cppengine/log.h

@@ -17,7 +17,8 @@ struct file_info {
 
 enum class overview_analyzer {
     tokens,
-    candidates
+    candidates,
+    simd
 };
 
 file_info analyze_file(std::ifstream& file, overview_analyzer analyzer = overview_analyzer::tokens);

@@ -72,9 +72,8 @@ void analyze_line(string_view text, bool has_newline, file_info& stats)
     stats.warn_counter += has_warn;
 }
 
-void analyze_line_candidates(string_view text, bool has_newline, file_info& stats)
+void analyze_line_matches(string_view text, bool has_newline, file_info& stats, const logq::literal_matcher& matcher)
 {
-    static const logq::literal_matcher matcher({"ERROR", "WARN", "WARNING"}, logq::match_mode::whole_token);
     ++stats.lines;
     stats.bytes += text.size() + has_newline;
     uint8_t found[3] = {};
@@ -83,10 +82,27 @@ void analyze_line_candidates(string_view text, bool has_newline, file_info& stat
     stats.warn_counter += found[1] || found[2];
 }
 
+void analyze_line_candidates(string_view text, bool has_newline, file_info& stats)
+{
+    static const logq::literal_matcher matcher({"ERROR", "WARN", "WARNING"}, logq::match_mode::whole_token);
+    analyze_line_matches(text, has_newline, stats, matcher);
+}
+
+void analyze_line_simd(string_view text, bool has_newline, file_info& stats)
+{
+    static const logq::literal_matcher matcher({"ERROR", "WARN", "WARNING"},
+        logq::match_mode::whole_token, logq::matcher_backend::avx2);
+    analyze_line_matches(text, has_newline, stats, matcher);
+}
+
 using line_analyzer_function = void (*)(string_view, bool, file_info&);
 
 line_analyzer_function select_line_analyzer(overview_analyzer analyzer)
 {
+    if (analyzer == overview_analyzer::simd)
+    {
+        return analyze_line_simd;
+    }
     return analyzer == overview_analyzer::candidates ? analyze_line_candidates : analyze_line;
 }
 

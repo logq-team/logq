@@ -27,9 +27,22 @@ bool is_token_char(char ch)
 }
 }
 
-literal_matcher::literal_matcher(vector<string> patterns, match_mode mode)
-    : patterns(move(patterns)), mode(mode)
+bool literal_matcher::avx2_available()
 {
+#if defined(__x86_64__) || defined(__i386__)
+    return __builtin_cpu_supports("avx2") != 0;
+#else
+    return false;
+#endif
+}
+
+literal_matcher::literal_matcher(vector<string> patterns, match_mode mode, matcher_backend backend)
+    : patterns(move(patterns)), mode(mode), backend(backend)
+{
+    if (backend == matcher_backend::avx2 && !avx2_available())
+    {
+        throw invalid_argument("AVX2 is not available on this CPU");
+    }
     for (size_t i = 0; i < this->patterns.size(); ++i)
     {
         const string& pattern = this->patterns[i];
@@ -39,7 +52,12 @@ literal_matcher::literal_matcher(vector<string> patterns, match_mode mode)
         }
         else
         {
-            candidates[static_cast<unsigned char>(pattern.front())].push_back(i);
+            const unsigned char first = static_cast<unsigned char>(pattern.front());
+            if (candidates[first].empty())
+            {
+                first_bytes.push_back(first);
+            }
+            candidates[first].push_back(i);
         }
     }
 }
@@ -55,31 +73,48 @@ void literal_matcher::find_matches(string_view text, span<uint8_t> found) const
     {
         found[id] = true;
     }
+    if (first_bytes.empty())
+    {
+        return;
+    }
+    if (backend == matcher_backend::avx2)
+    {
+        find_matches_avx2(text, found);
+        return;
+    }
 
     for (size_t position = 0; position < text.size(); ++position)
     {
-        const auto& possible = candidates[static_cast<unsigned char>(text[position])];
-        if (possible.empty())
+        if (!candidates[static_cast<unsigned char>(text[position])].empty())
+        {
+            check_candidate(text, position, found);
+        }
+    }
+}
+
+void literal_matcher::check_candidate(string_view text, size_t position, span<uint8_t> found) const
+{
+    const auto& possible = candidates[static_cast<unsigned char>(text[position])];
+    if (possible.empty())
+    {
+        return;
+    }
+    if (mode == match_mode::whole_token && position > 0 && is_token_char(text[position - 1]))
+    {
+        return;
+    }
+    for (size_t id : possible)
+    {
+        const string& pattern = patterns[id];
+        if (found[id] || pattern.size() > text.size() - position)
         {
             continue;
         }
-        if (mode == match_mode::whole_token && position > 0 && is_token_char(text[position - 1]))
+        const size_t end = position + pattern.size();
+        if (text.substr(position, pattern.size()) == pattern
+            && (mode == match_mode::substring || end == text.size() || !is_token_char(text[end])))
         {
-            continue;
-        }
-        for (size_t id : possible)
-        {
-            const string& pattern = patterns[id];
-            if (found[id] || pattern.size() > text.size() - position)
-            {
-                continue;
-            }
-            const size_t end = position + pattern.size();
-            if (text.substr(position, pattern.size()) == pattern
-                && (mode == match_mode::substring || end == text.size() || !is_token_char(text[end])))
-            {
-                found[id] = true;
-            }
+            found[id] = true;
         }
     }
 }
