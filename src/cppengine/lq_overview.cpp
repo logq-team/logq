@@ -246,5 +246,9 @@ int32_t lq_overview(
     size_t result_capacity
 )
 {
-    return logq::overview_with_analyzer(request, results, result_capacity, overview_analyzer::tokens);
+    // check avx2 support
+    const overview_analyzer analyzer = logq::literal_matcher::avx2_available()
+        ? overview_analyzer::simd
+        : overview_analyzer::candidates;
+    return logq::overview_with_analyzer(request, results, result_capacity, analyzer);
 }
