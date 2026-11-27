@@ -40,11 +40,11 @@ test: cpp-test
 cpp-test: build/overview-test
 	./build/overview-test
 
-build/overview-test: tests/cpp/overview_test.cpp src/cppengine/overview.cpp $(MATCHER_SOURCE) src/cppengine/overview.h $(MATCHER_HEADER) src/cppengine/lq_overview.cpp src/cppengine/lq_overview.h src/cppengine/lq_overview_internal.h Makefile
+build/overview-test: tests/cpp/literal_matcher_test.cpp tests/cpp/overview_test.cpp src/cppengine/overview.cpp $(MATCHER_SOURCE) src/cppengine/overview.h $(MATCHER_HEADER) src/cppengine/lq_overview.cpp src/cppengine/lq_overview.h src/cppengine/lq_overview_internal.h Makefile
 	@$(PKG_CONFIG) --exists gtest_main || { echo "[CPP][ERROR] Install libgtest-dev and pkg-config to run C++ tests" >&2; exit 1; }
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -fopenmp -Wall -Wextra -Wpedantic -I src/cppengine \
-		$(shell $(PKG_CONFIG) --cflags gtest_main) tests/cpp/overview_test.cpp src/cppengine/overview.cpp $(MATCHER_SOURCE) src/cppengine/lq_overview.cpp \
+		$(shell $(PKG_CONFIG) --cflags gtest_main) tests/cpp/literal_matcher_test.cpp tests/cpp/overview_test.cpp src/cppengine/overview.cpp $(MATCHER_SOURCE) src/cppengine/lq_overview.cpp \
 		-o $@ $(shell $(PKG_CONFIG) --libs gtest_main)
 
 overview-demo: build/overview-demo

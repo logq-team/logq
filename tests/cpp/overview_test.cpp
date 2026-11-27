@@ -1,5 +1,7 @@
 #include "overview.h"
+#include "literal_matcher.h"
 #include "lq_overview.h"
+#include "lq_overview_internal.h"
 
 #include <gtest/gtest.h>
 
@@ -84,14 +86,37 @@ TEST_P(overview_content_test, CollectsStatistics)
 {
     const test_case& test = GetParam();
     input.write(test.content);
-    ifstream file(input.path, ios::binary);
-    ASSERT_TRUE(file.is_open());
+    for (overview_analyzer analyzer : {overview_analyzer::tokens, overview_analyzer::candidates, overview_analyzer::simd})
+    {
+        if (analyzer == overview_analyzer::simd && !logq::literal_matcher::avx2_available())
+        {
+            continue;
+        }
+        SCOPED_TRACE(static_cast<int>(analyzer));
+        ifstream file(input.path, ios::binary);
+        ASSERT_TRUE(file.is_open());
 
-    const file_info fi = analyze_file(file);
-    EXPECT_EQ(fi.bytes, test.content.size());
-    EXPECT_EQ(fi.lines, test.lines);
-    EXPECT_EQ(fi.error_counter, test.errors);
-    EXPECT_EQ(fi.warn_counter, test.warnings);
+        const file_info fi = analyze_file(file, analyzer);
+        EXPECT_EQ(fi.bytes, test.content.size());
+        EXPECT_EQ(fi.lines, test.lines);
+        EXPECT_EQ(fi.error_counter, test.errors);
+        EXPECT_EQ(fi.warn_counter, test.warnings);
+    }
+
+    const char* paths[] = {input.path.c_str()};
+    lq_overview_request request{paths, 1, 1};
+    for (uint32_t workers : {1u, 2u})
+    {
+        SCOPED_TRACE(workers);
+        request.workers = workers;
+        lq_file_stats result{};
+        ASSERT_EQ(lq_overview(&request, &result, 1), LQ_CALL_OK);
+        EXPECT_EQ(result.bytes, test.content.size());
+        EXPECT_EQ(result.lines, test.lines);
+        EXPECT_EQ(result.error_lines, test.errors);
+        EXPECT_EQ(result.warn_lines, test.warnings);
+        EXPECT_EQ(result.status, LQ_FILE_OK);
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -113,6 +138,7 @@ INSTANTIATE_TEST_SUITE_P(
         test_case{"BothSeverities", "ERROR WARNING WARN ERROR", 1, 1, 1},
         test_case{"IndependentLines", "ERROR ERROR\nWARN WARNING\nINFO\n", 3, 1, 1},
         test_case{"TokenBoundaries", "_ERROR ERROR_ XERROR ERROR2 2ERROR ERROR_CODE WARN_CODE XWARNING", 1, 0, 0},
+        test_case{"TruncatedCandidates", "E ER ERR ERRO W WA WAR WARNI WARNIN", 1, 0, 0},
         test_case{"CaseSensitive", "error Error warn Warn warning Warning", 1, 0, 0},
         test_case{"Punctuation", "[ERROR]: (WARNING), WARN.", 1, 1, 1},
         test_case{"Whitespace", " \t\r\n \t", 2, 0, 0},
@@ -264,6 +290,35 @@ TEST_F(overview_range_test, PartialFirstLineSkipStopsAtRangeEnd)
         EXPECT_EQ(stats.warn_counter, 0);
         EXPECT_TRUE(file.good());
         EXPECT_EQ(file.tellg(), test.end);
+    }
+}
+
+TEST_F(overview_range_test, CandidatesMatchTokensAtEverySplit)
+{
+    const string contents[] = {
+        "E ER ERR ERRO W WA WAR WARNI WARNIN\n[ERROR] WARNING WARN\r\nERROR ERROR",
+        "_ERROR ERROR_ XERROR ERROR2 WARN_CODE WARNING_\nerror warn warning",
+        string("ERROR\0WARN\n", 11) + "яERROR WARNя",
+        string(31, ' ') + "ERROR " + string(32, ' ') + "WARNING"
+    };
+    for (const string& content : contents)
+    {
+        SCOPED_TRACE(content);
+        input.write(content);
+        ifstream file(input.path, ios::binary);
+        ASSERT_TRUE(file.is_open());
+        const file_info expected = analyze_file(file);
+        const streamoff length = static_cast<streamoff>(content.size());
+        for (streamoff split = 0; split <= length; ++split)
+        {
+            SCOPED_TRACE(split);
+            const file_info left = analyze_file_range(file, 0, split, overview_analyzer::candidates);
+            const file_info right = analyze_file_range(file, split, length, overview_analyzer::candidates);
+            EXPECT_EQ(left.bytes + right.bytes, expected.bytes);
+            EXPECT_EQ(left.lines + right.lines, expected.lines);
+            EXPECT_EQ(left.error_counter + right.error_counter, expected.error_counter);
+            EXPECT_EQ(left.warn_counter + right.warn_counter, expected.warn_counter);
+        }
     }
 }
 
@@ -455,7 +510,7 @@ TEST_F(overview_api_test, ParallelMatchesSequential)
 
 TEST_F(overview_api_test, ParallelHandlesFilesAroundRangeSize)
 {
-    const size_t range_bytes = 8 * 1024 * 1024;
+    const size_t range_bytes = 1 * 1024 * 1024;
     const char* paths[] = {input.path.c_str()};
     lq_overview_request request{paths, 1, 1};
 
@@ -481,7 +536,7 @@ TEST_F(overview_api_test, ParallelHandlesFilesAroundRangeSize)
 
 TEST_F(overview_api_test, ParallelRangesPreserveResultsWithFileErrors)
 {
-    const size_t range_bytes = 8 * 1024 * 1024;
+    const size_t range_bytes = 1 * 1024 * 1024;
     // The first CRLF crosses the range boundary and the final line has no LF
     const string content = string(range_bytes - 6, 'x') + " ERROR\r\nWARN\n"
         + string(range_bytes, 'x') + "\nERROR";
@@ -502,18 +557,59 @@ TEST_F(overview_api_test, ParallelRangesPreserveResultsWithFileErrors)
         {11, 12, 13, 14, LQ_FILE_INTERNAL_ERROR}
     };
 
-    for (uint32_t workers : {1u, 2u, 4u, 8u})
+    for (overview_analyzer analyzer : {overview_analyzer::tokens, overview_analyzer::candidates, overview_analyzer::simd})
+    {
+        if (analyzer == overview_analyzer::simd && !logq::literal_matcher::avx2_available())
+        {
+            continue;
+        }
+        SCOPED_TRACE(static_cast<int>(analyzer));
+
+        for (uint32_t workers : {1u, 2u, 4u, 8u})
+        {
+            SCOPED_TRACE(workers);
+            request.workers = workers;
+            lq_file_stats results[6];
+            for (auto& result : results)
+            {
+                result = {11, 12, 13, 14, LQ_FILE_INTERNAL_ERROR};
+            }
+
+            const int32_t status = logq::overview_with_analyzer(&request, results, 6, analyzer);
+            ASSERT_EQ(status, LQ_CALL_OK);
+            for (size_t i = 0; i < 6; ++i)
+            {
+                SCOPED_TRACE(i);
+                EXPECT_EQ(results[i].bytes, expected[i].bytes);
+                EXPECT_EQ(results[i].lines, expected[i].lines);
+                EXPECT_EQ(results[i].error_lines, expected[i].error_lines);
+                EXPECT_EQ(results[i].warn_lines, expected[i].warn_lines);
+                EXPECT_EQ(results[i].status, expected[i].status);
+            }
+        }
+    }
+}
+
+TEST_F(overview_api_test, PublicEntryMatchesTokenReferenceAcrossRanges)
+{
+    const size_t range_bytes = 1 * 1024 * 1024;
+    input.write(string(range_bytes - 3, ' ') + "ERROR\r\n"
+        + string(range_bytes, ' ') + "WARNING\n_ERROR WARN_CODE\nWARN");
+    temporary_file small;
+    small.write(string("ERROR\0WARN", 10));
+    const string missing = input.path + ".missing";
+    const char* paths[] = {small.path.c_str(), input.path.c_str(), missing.c_str(), ".", input.path.c_str()};
+    lq_overview_request request{paths, 5, 1};
+    lq_file_stats expected[5]{};
+    ASSERT_EQ(logq::overview_with_analyzer(&request, expected, 5, overview_analyzer::tokens), LQ_CALL_OK);
+
+    for (uint32_t workers : {1u, 2u, 8u})
     {
         SCOPED_TRACE(workers);
         request.workers = workers;
-        lq_file_stats results[6];
-        for (auto& result : results)
-        {
-            result = {11, 12, 13, 14, LQ_FILE_INTERNAL_ERROR};
-        }
-
-        ASSERT_EQ(lq_overview(&request, results, 6), LQ_CALL_OK);
-        for (size_t i = 0; i < 6; ++i)
+        lq_file_stats results[5]{};
+        ASSERT_EQ(lq_overview(&request, results, 5), LQ_CALL_OK);
+        for (size_t i = 0; i < request.file_count; ++i)
         {
             SCOPED_TRACE(i);
             EXPECT_EQ(results[i].bytes, expected[i].bytes);
