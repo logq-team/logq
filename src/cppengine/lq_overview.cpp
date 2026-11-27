@@ -21,7 +21,7 @@ using stream_limits = std::numeric_limits<streamoff>;
 
 namespace
 {
-constexpr streamoff range_size = 8 * 1024 * 1024;
+constexpr streamoff range_size = 1 * 1024 * 1024;
 
 struct file_task {
     size_t file_index;
@@ -116,6 +116,7 @@ vector<file_task> make_file_tasks(const lq_overview_request* request)
             continue;
         }
 
+        // Make range-based task
         const streamoff length = static_cast<streamoff>(size);
         for (streamoff begin = 0; begin < length;)
         {
@@ -154,6 +155,7 @@ int32_t process_files_parallel(const lq_overview_request* request, lq_file_stats
         return LQ_CALL_OK;
     }
 
+    // partial results should be merged later
     vector<lq_file_stats> partial_results(tasks.size());
     // Limit requested threads to the task count and the OpenMP int range
     const int worker_count = static_cast<int>(min<size_t>({
