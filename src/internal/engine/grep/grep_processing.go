@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 func HandleGrep(req *engine.GrepRequest) (string, error) {
@@ -36,26 +37,31 @@ func HandleGrep(req *engine.GrepRequest) (string, error) {
 	if req.MaxMatchesPrepared {
 		maxMatches = uint64(req.MaxMatchesFlag)
 	}
+	start := time.Now()
 	res, err := cppengine.GrepCall(paths, req.PatternStrings, cppengine.GrepOptions{
 		Workers:    uint32(workerThreadNum),
 		CountOnly:  req.CountOnlyFlag,
 		MaxMatches: maxMatches,
 	})
+	seconds := time.Since(start).Seconds()
 
 	if err != nil {
 		return "", fmt.Errorf("Error in HandleGrep: %w", err)
 	}
 
-	return PrepareGrepOutput(req, tempDir, paths, &res), nil
+	return PrepareGrepOutput(req, tempDir, paths, &res, seconds), nil
 }
 
 // TODO можно распараллелить
 func PrepareGrepOutput(req *engine.GrepRequest,
 	rootDir string,
 	paths []string,
-	grepResult *cppengine.GrepResult) string {
+	grepResult *cppengine.GrepResult,
+	seconds float64) string {
 	var output strings.Builder
+	var matchingLines uint64
 	for statI, fileStats := range grepResult.Files {
+		matchingLines += fileStats.MatchingLines
 		displayPath, err := filepath.Rel(rootDir, paths[statI])
 		if err != nil {
 			displayPath = paths[statI]
@@ -91,6 +97,12 @@ func PrepareGrepOutput(req *engine.GrepRequest,
 		}
 
 	}
+
+	if grepResult.Truncated {
+		output.WriteString("Warning: output limited by --max-matches; remaining matches are not shown\n")
+	}
+	output.WriteString(fmt.Sprintf("%d files, %d matches, %.1f seconds\n",
+		len(grepResult.Files), matchingLines, seconds))
 
 	return output.String()
 }

@@ -191,39 +191,14 @@ func processGrepArg(req *GrepRequest, args []string, currI int, trackingMap map[
 		}
 
 		//processing pattern
-		keyWordsFromPattern, err := processGrepPattern(args[currI])
-		if err != nil {
-			return 0, fmt.Errorf("Error while processing pattern: %w", err)
-		}
 		req.PatternPrepared = true
-		req.PatternStrings = keyWordsFromPattern
+		req.PatternStrings = processGrepPattern(args[currI])
 		trackingMap[PatternArgForMap] = currI
 
 		return currI + 1, nil
 	}
 }
 
-func processGrepPattern(pattern string) ([]string, error) {
-	hasOpeningQuote := len(pattern) > 0 && pattern[0] == '"'
-	hasClosingQuote := len(pattern) > 0 && pattern[len(pattern)-1] == '"'
-	if hasOpeningQuote != hasClosingQuote || (hasOpeningQuote && len(pattern) == 1) {
-		return nil, errors.New("Pattern must have both opening and closing double quotes or don't use quotes")
-	}
-
-	quoted := hasOpeningQuote && hasClosingQuote
-	if quoted {
-		pattern = pattern[1 : len(pattern)-1]
-	}
-
-	for _, ch := range pattern {
-		isEnglishLetter := ch >= 'A' && ch <= 'Z' || ch >= 'a' && ch <= 'z'
-		if !isEnglishLetter && (!quoted || ch != '|') {
-			return nil, fmt.Errorf("Pattern contains invalid character: %q", ch)
-		}
-	}
-
-	if quoted {
-		return strings.Split(pattern, "|"), nil
-	}
-	return []string{pattern}, nil
+func processGrepPattern(pattern string) []string {
+	return strings.Split(pattern, "|")
 }

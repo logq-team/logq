@@ -59,8 +59,8 @@ func TestPrepareRequestForGrep(t *testing.T) {
 			},
 		},
 		{
-			name: "Quoted alternation",
-			args: []string{"\"ERROR|WARN|WARNING\"", "logs.tar.gz"},
+			name: "Alternation",
+			args: []string{"ERROR|WARN|WARNING", "logs.tar.gz"},
 			want: GrepRequest{
 				ArchiveNamePrepared: true,
 				ArchiveName:         "logs.tar.gz",
@@ -142,29 +142,44 @@ func TestPrepareRequestForGrep(t *testing.T) {
 			errHappened: true,
 		},
 		{
-			name:        "Unquoted alternation is rejected",
-			args:        []string{"ERROR|WARN", "logs.tar.gz"},
-			errHappened: true,
+			name: "Non English pattern",
+			args: []string{"ОШИБКА", "logs.tar.gz"},
+			want: GrepRequest{
+				ArchiveNamePrepared: true,
+				ArchiveName:         "logs.tar.gz",
+				PatternPrepared:     true,
+				PatternStrings:      []string{"ОШИБКА"},
+			},
 		},
 		{
-			name:        "Non English pattern is rejected",
-			args:        []string{"ОШИБКА", "logs.tar.gz"},
-			errHappened: true,
+			name: "Digit in pattern",
+			args: []string{"ERROR2", "logs.tar.gz"},
+			want: GrepRequest{
+				ArchiveNamePrepared: true,
+				ArchiveName:         "logs.tar.gz",
+				PatternPrepared:     true,
+				PatternStrings:      []string{"ERROR2"},
+			},
 		},
 		{
-			name:        "Digit in pattern is rejected",
-			args:        []string{"ERROR2", "logs.tar.gz"},
-			errHappened: true,
+			name: "Spaces and punctuation in pattern",
+			args: []string{"connection refused: code=503!", "logs.tar.gz"},
+			want: GrepRequest{
+				ArchiveNamePrepared: true,
+				ArchiveName:         "logs.tar.gz",
+				PatternPrepared:     true,
+				PatternStrings:      []string{"connection refused: code=503!"},
+			},
 		},
 		{
-			name:        "Missing closing quote",
-			args:        []string{"\"ERROR|WARN", "logs.tar.gz"},
-			errHappened: true,
-		},
-		{
-			name:        "Missing opening quote",
-			args:        []string{"ERROR|WARN\"", "logs.tar.gz"},
-			errHappened: true,
+			name: "Quotes are literal pattern characters",
+			args: []string{"\"ERROR|WARN\"", "logs.tar.gz"},
+			want: GrepRequest{
+				ArchiveNamePrepared: true,
+				ArchiveName:         "logs.tar.gz",
+				PatternPrepared:     true,
+				PatternStrings:      []string{"\"ERROR", "WARN\""},
+			},
 		},
 		{
 			name:        "Too many arguments",
