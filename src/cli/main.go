@@ -22,16 +22,22 @@ func main() {
 	case cmd.HelpCommand:
 		fmt.Println(engine.HandleHelp())
 	case cmd.GrepCommand:
-		err := engine.HandleGrep(args[2], args[3])
-		fmt.Println(err.Error())
-	case cmd.OverviewCommand:
-		reqPntr, err := engine.PrepareRequestForOverview(args[2:])
+		requestPnt, err := engine.PrepareRequestForGrep(args[2:])
 		if err != nil {
 			fmt.Println(err.Error())
 			break
 		}
 
-		output, err := overview.HandleOverview(reqPntr)
+		err := engine.HandleGrep(requestPnt)
+		fmt.Println(err.Error())
+	case cmd.OverviewCommand:
+		requestPnt, err := engine.PrepareRequestForOverview(args[2:])
+		if err != nil {
+			fmt.Println(err.Error())
+			break
+		}
+
+		output, err := overview.HandleOverview(requestPnt)
 		if err != nil {
 			fmt.Println(err.Error())
 		} else {

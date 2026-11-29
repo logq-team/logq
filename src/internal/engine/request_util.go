@@ -92,9 +92,11 @@ const (
 )
 
 const (
-	CntFlag        = "-c"
-	NFlag          = "-n"
-	MaxMatchesFlag = "--max-matches"
+	PatternArgForMap = "match"
+	ArchiveArgForMap = "archive_name"
+	CntFlag          = "-c"
+	NFlag            = "-n"
+	MaxMatchesFlag   = "--max-matches"
 )
 
 func PrepareRequestForGrep(args []string) (*GrepRequest, error) {
@@ -106,15 +108,27 @@ func PrepareRequestForGrep(args []string) (*GrepRequest, error) {
 		return nil, fmt.Errorf("Too many arguments, you can add at most %d args\n", MaxArgsGrepAmount)
 	}
 
-	for currArgI < len(args) {
-		if req.ArchiveNamePrepared {
-			return nil, errors.New("Too many args, archive name must be last arg")
-		}
+	//map for tracking args in slice
+	trackingMap := make(map[string]int, 2)
 
-		currArgI, err = processGrepArg(&req, args, currArgI)
+	for currArgI < len(args) {
+		currArgI, err = processGrepArg(&req, args, currArgI, trackingMap)
 		if err != nil {
 			return nil, fmt.Errorf("Error while preparing request for grep: %w", err)
 		}
+	}
+
+	if !req.PatternPrepared {
+		return nil, errors.New("Grep pattern is required")
+	}
+	if !req.ArchiveNamePrepared {
+		return nil, errors.New("Archive name is required")
+	}
+	if trackingMap[PatternArgForMap] != len(args)-2 || trackingMap[ArchiveArgForMap] != len(args)-1 {
+		return nil, errors.New("Pattern and archive name must be last arguments")
+	}
+	if req.MaxMatchesPrepared && req.MaxMatchesFlag == 0 && !req.CountOnlyFlag {
+		return nil, errors.New("Argument for \"--max-matches\" must be positive without -c")
 	}
 
 	return &req, nil
@@ -126,7 +140,7 @@ it takes args slice, current index in args
 processes flag and take argument for flag in source slice
 return new index after processing
 */
-func processGrepArg(req *GrepRequest, args []string, currI int) (int, error) {
+func processGrepArg(req *GrepRequest, args []string, currI int, trackingMap map[string]int) (int, error) {
 	if len(args) <= currI {
 		return 0, errors.New("You can't pass index which is more than slice len")
 	}
@@ -170,6 +184,7 @@ func processGrepArg(req *GrepRequest, args []string, currI int) (int, error) {
 			return 0, errors.New("Archive name must be last argument")
 		}
 		if req.PatternPrepared {
+			trackingMap[ArchiveArgForMap] = currI
 			req.ArchiveNamePrepared = true
 			req.ArchiveName = args[currI]
 			return currI + 1, nil
@@ -182,6 +197,7 @@ func processGrepArg(req *GrepRequest, args []string, currI int) (int, error) {
 		}
 		req.PatternPrepared = true
 		req.PatternStrings = keyWordsFromPattern
+		trackingMap[PatternArgForMap] = currI
 
 		return currI + 1, nil
 	}
