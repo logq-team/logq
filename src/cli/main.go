@@ -25,7 +25,7 @@ func main() {
 		err := engine.HandleGrep(args[2], args[3])
 		fmt.Println(err.Error())
 	case cmd.OverviewCommand:
-		reqPntr, err := overview.PrepareRequestForOverview(args[2:])
+		reqPntr, err := engine.PrepareRequestForOverview(args[2:])
 		if err != nil {
 			fmt.Println(err.Error())
 			break
