@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"logq/src/internal/cmd"
 	"logq/src/internal/engine"
+	"logq/src/internal/engine/grep"
 	"logq/src/internal/engine/overview"
 	"os"
 )
@@ -22,16 +23,26 @@ func main() {
 	case cmd.HelpCommand:
 		fmt.Println(engine.HandleHelp())
 	case cmd.GrepCommand:
-		err := engine.HandleGrep(args[2], args[3])
-		fmt.Println(err.Error())
-	case cmd.OverviewCommand:
-		reqPntr, err := overview.PrepareRequestForOverview(args[2:])
+		requestPnt, err := engine.PrepareRequestForGrep(args[2:])
 		if err != nil {
 			fmt.Println(err.Error())
 			break
 		}
 
-		output, err := overview.HandleOverview(reqPntr)
+		output, err := grep.HandleGrep(requestPnt)
+		if err != nil {
+			fmt.Println(err.Error())
+		} else {
+			fmt.Println(output)
+		}
+	case cmd.OverviewCommand:
+		requestPnt, err := engine.PrepareRequestForOverview(args[2:])
+		if err != nil {
+			fmt.Println(err.Error())
+			break
+		}
+
+		output, err := overview.HandleOverview(requestPnt)
 		if err != nil {
 			fmt.Println(err.Error())
 		} else {

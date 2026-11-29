@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"logq/src/cppengine"
 	"logq/src/internal/archive"
+	"logq/src/internal/engine"
 	"os"
 	"runtime"
 	"strings"
@@ -27,7 +28,7 @@ type rowData []string
 // это вывод результата в случае успешного завершения операции
 // второй - error
 // будет содержать вывод в случае ошибки
-func HandleOverview(req *OverviewRequest) (string, error) {
+func HandleOverview(req *engine.OverviewRequest) (string, error) {
 	tempDir, fileNames, err := archive.UnpackArchive(req.ArchiveName)
 	defer func() {
 		errIn := os.RemoveAll(tempDir)
@@ -45,10 +46,6 @@ func HandleOverview(req *OverviewRequest) (string, error) {
 	}
 	// используем значение от райнтама
 	workerThreadNum := runtime.GOMAXPROCS(0)
-
-	if err != nil {
-		return "", err
-	}
 
 	start := time.Now()
 	stats, err := cppengine.OverviewCall(fileNames, workerThreadNum)
