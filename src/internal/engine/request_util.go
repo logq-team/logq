@@ -107,6 +107,10 @@ func PrepareRequestForGrep(args []string) (*GrepRequest, error) {
 	}
 
 	for currArgI < len(args) {
+		if req.ArchiveNamePrepared {
+			return nil, errors.New("Too many args, archive name must be last arg")
+		}
+
 		currArgI, err = processGrepArg(&req, args, currArgI)
 		if err != nil {
 			return nil, fmt.Errorf("Error while preparing request for grep: %w", err)
