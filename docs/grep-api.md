@@ -44,8 +44,8 @@ MVP не создаёт снимок файлов при одновременн�
 В пустом файле нет строк — непустая последняя строка без LF учитывается
 Завершающий LF не создаёт дополнительную строку в конце файла
 
-`Matches` упорядочен сначала по `FileIndex` и затем по `LineNumber`
-`FileIndex` начинается с 0 — `LineNumber` начинается с 1
+`Files[i].Matches` содержит совпадения из `paths[i]`, упорядоченные по `LineNumber`
+`LineNumber` начинается с 1
 `Text` содержит исходную строку без завершающего LF
 CR из CRLF сохраняется — текст не обязан завершаться NUL
 Одинаковые шаблоны не приводят к дублированию совпавших строк
@@ -56,7 +56,7 @@ CR из CRLF сохраняется — текст не обязан завер�
 `Truncated` равен `true` только при пропуске части совпавших строк из-за лимита
 Если число совпавших строк точно равно лимиту — ничего не пропущено и `Truncated=false`
 
-В режиме подсчёта `Matches` пустой и `Truncated=false`
+В режиме подсчёта все `Files[i].Matches` пусты и `Truncated=false`
 Флаг `-n` относится к форматированию на Go — движок всегда возвращает номера строк
 Флаг `-c` преобразуется в `CountOnly=true`
 
@@ -125,17 +125,20 @@ api.log                     worker.log
 Для `patterns = ["ERROR", "timeout"]` и `Workers=2 CountOnly=false MaxMatches=2`
 
 ```text
-Files[0] = {Lines: 3, MatchingLines: 2, Status: FileOK}
-Files[1] = {Lines: 2, MatchingLines: 1, Status: FileOK}
-
-Matches[0] = {FileIndex: 0, LineNumber: 2, Text: "ERROR timeout"}
-Matches[1] = {FileIndex: 0, LineNumber: 3, Text: "ERROR repeated ERROR"}
+Files[0] = {
+	Lines: 3, MatchingLines: 2, Status: FileOK,
+	Matches: [
+		{LineNumber: 2, Text: "ERROR timeout"},
+		{LineNumber: 3, Text: "ERROR repeated ERROR"},
+	],
+}
+Files[1] = {Lines: 2, MatchingLines: 1, Status: FileOK, Matches: []}
 
 Truncated = true
 ```
 
 Счётчики второго файла остаются полными даже при отсутствии его совпавшего текста в результате
-При `CountOnly=true` возвращаются те же счётчики файлов — `Matches` пустой и `Truncated=false`
+При `CountOnly=true` возвращаются те же счётчики файлов — все `Files[i].Matches` пусты и `Truncated=false`
 
 ## Критерии готовности
 

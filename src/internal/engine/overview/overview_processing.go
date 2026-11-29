@@ -47,10 +47,6 @@ func HandleOverview(req *engine.OverviewRequest) (string, error) {
 	// используем значение от райнтама
 	workerThreadNum := runtime.GOMAXPROCS(0)
 
-	if err != nil {
-		return "", err
-	}
-
 	start := time.Now()
 	stats, err := cppengine.OverviewCall(fileNames, workerThreadNum)
 	seconds := time.Since(start).Seconds()
