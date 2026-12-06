@@ -56,6 +56,7 @@ rules:
 	require.NoError(t, err)
 	require.Contains(t, report, "Failure: undetermined")
 	require.NotContains(t, report, "Finding:")
+	require.NotContains(t, report, "Missing source: system.log")
 }
 
 func TestDiagnoseReportsIncompleteCandidates(t *testing.T) {
