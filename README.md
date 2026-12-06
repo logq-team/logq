@@ -79,6 +79,32 @@ make overview-bench BENCH_WORKERS=1,2,4,8 BENCH_FILES="/path/to/logs/*.txt"
 make overview-bench-debug BENCH_WORKERS=2
 ```
 
+Скалярный поиск по набору буквальных шаблонов для сравнения с токенизацией
+
+```sh
+make overview-bench BENCH_ANALYZER=candidates BENCH_FILES="/path/to/logs/*.txt"
+make overview-bench-debug BENCH_ANALYZER=candidates BENCH_WORKERS=2
+```
+
+literal_matcher подготавливает шаблоны один раз и поддерживает подстроки или целые ASCII токены
+Overview передаёт ему ERROR WARN и WARNING
+BENCH_ANALYZER=tokens сохраняет исходный анализатор и используется по умолчанию
+Каждый запуск сверяет результаты с исходной последовательной токенизацией
+SPEEDUP считается относительно одного потока выбранного анализатора
+C API автоматически выбирает AVX2 при поддержке процессором иначе используется скалярный matcher
+
+AVX2 поиск по тем же шаблонам
+
+```sh
+make overview-bench BENCH_ANALYZER=simd BENCH_FILES="/path/to/logs/*.txt"
+make overview-bench-debug BENCH_ANALYZER=simd BENCH_WORKERS=2 BENCH_FILES=res/cpp/simd.log
+```
+
+SIMD отбирает кандидатов блоками по 32 байта затем используется общая проверка шаблона
+Первые байты берутся из запроса без специальных правил для ERROR и WARN
+Для режима simd нужна поддержка AVX2 процессором иначе возвращается LQ_CALL_UNSUPPORTED
+Режим candidates остаётся скалярной базой для сравнения
+
 TUI с логами в отдельном терминале
 
 Во втором терминале выполни `tty` и оставь его открытым

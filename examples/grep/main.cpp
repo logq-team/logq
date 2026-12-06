@@ -2,11 +2,14 @@
 #include "log.h"
 
 #include <exception>
+#include <utility>
 
+using logq::literal_matcher;
 using std::exception;
 using std::ifstream;
 using std::ios;
-using std::string_view;
+using std::move;
+using std::string;
 using std::vector;
 
 int main(int argc, char* argv[])
@@ -17,7 +20,7 @@ int main(int argc, char* argv[])
         ERROR("Usage: grep-demo FILE PATTERN [PATTERN ...]");
         return 2;
     }
-    vector<string_view> patterns;
+    vector<string> patterns;
     for (int i = 2; i < argc; ++i)
     {
         patterns.push_back(argv[i]);
@@ -30,7 +33,8 @@ int main(int argc, char* argv[])
     }
     try
     {
-        const grep_file_result result = grep_file(file, patterns, false, 2);
+        const literal_matcher matcher(move(patterns));
+        const grep_file_result result = grep_file(file, matcher, false, 2);
         INFO("lines = {}, matching_lines = {}", result.lines, result.matching_lines);
         for (const grep_match& match : result.matches)
         {
