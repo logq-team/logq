@@ -155,6 +155,12 @@ make grep-demo-debug
 
 Пути в профиле относятся к корню каталога или распакованного архива. Отчёт показывает найденные правила и строки с номерами. `--timings` измеряет поиск отдельно от подготовки входа.
 
+Пример с тестовым архивом из репозитория
+
+```sh
+./build/logq --diagnose --config examples/diagnose/sample-archive.yaml res/archive_cpp2.tar.gz
+```
+
 ## Как мы работаем
 
 Задачи ведём на доске [Projects](https://github.com/orgs/logq-team/projects/1). Любая работа начинается с issue, а любой код попадает в `main` только через PR.

@@ -7,7 +7,6 @@ import (
 	"math"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"time"
 
@@ -68,48 +67,61 @@ func Run(args []string) (string, error) {
 func diagnose(p profile, files map[string]string, workers uint32) (string, time.Duration, error) {
 	var out strings.Builder
 	fmt.Fprintf(&out, "Profile: %s\n", p.Name)
-	found := make(map[string]evidence)
+	missing := make(map[string]bool)
 	var scanTime time.Duration
-	names := make([]string, 0, len(p.Signals))
-	for name := range p.Signals {
-		names = append(names, name)
-	}
-	slices.Sort(names)
 
-	for _, name := range names {
+	scan := func(name string) (evidence, error) {
 		s := p.Signals[name]
 		path := p.Sources[s.Source]
 		file, ok := files[path]
 		if !ok {
-			fmt.Fprintf(&out, "Missing source: %s (%s)\n", path, name)
-			continue
+			if !missing[path] {
+				fmt.Fprintf(&out, "Missing source: %s\n", path)
+				missing[path] = true
+			}
+			return evidence{}, nil
 		}
 		start := time.Now()
 		match, incomplete, err := findSignal(file, s.ContainsAll, workers)
 		scanTime += time.Since(start)
 		if err != nil {
-			return "", scanTime, fmt.Errorf("signal %s in %s: %w", name, path, err)
+			return evidence{}, fmt.Errorf("signal %s in %s: %w", name, path, err)
 		}
-		if match.LineNumber > 0 {
-			found[name] = evidence{path, match}
-		} else if incomplete {
+		if incomplete {
 			fmt.Fprintf(&out, "Incomplete scan: %s (%s, candidate limit reached)\n", path, name)
 		}
+		return evidence{path, match}, nil
 	}
 
 	matched := false
 	for _, r := range p.Rules {
-		if !hasAllSignals(r.Require, found) {
+		var lines []evidence
+		for _, name := range r.Require {
+			e, err := scan(name)
+			if err != nil {
+				return "", scanTime, err
+			}
+			if e.LineNumber == 0 {
+				break
+			}
+			lines = append(lines, e)
+		}
+		if len(lines) != len(r.Require) {
 			continue
+		}
+		for _, name := range r.Supporting {
+			e, err := scan(name)
+			if err != nil {
+				return "", scanTime, err
+			}
+			if e.LineNumber > 0 {
+				lines = append(lines, e)
+			}
 		}
 		matched = true
 		fmt.Fprintf(&out, "\nFinding: %s\nStage: %s\nFailure: %s\n", r.ID, r.Stage, r.Summary)
-		for _, signals := range [][]string{r.Require, r.Supporting} {
-			for _, name := range signals {
-				if e, ok := found[name]; ok {
-					fmt.Fprintf(&out, "  %s:%d  %s\n", e.path, e.LineNumber, strings.TrimSuffix(e.Text, "\r"))
-				}
-			}
+		for _, e := range lines {
+			fmt.Fprintf(&out, "  %s:%d  %s\n", e.path, e.LineNumber, preview(e.Text))
 		}
 	}
 	if !matched {
@@ -119,13 +131,15 @@ func diagnose(p profile, files map[string]string, workers uint32) (string, time.
 	return out.String(), scanTime, nil
 }
 
-func hasAllSignals(names []string, found map[string]evidence) bool {
-	for _, name := range names {
-		if _, ok := found[name]; !ok {
-			return false
+func preview(text string) string {
+	const maxLength = 220
+	text = strings.TrimSuffix(text, "\r")
+	for i := range text {
+		if i >= maxLength {
+			return text[:i] + "..."
 		}
 	}
-	return true
+	return text
 }
 
 func findSignal(path string, literals []string, workers uint32) (cppengine.Match, bool, error) {
