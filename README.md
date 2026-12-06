@@ -146,17 +146,14 @@ make grep-demo-debug
 
 ## Diagnose
 
-Собери `make` и упакуй скачанные логи OpenStack, сохранив пути относительно корня запуска:
+Собери `make` и передай каталог со скачанными логами OpenStack или архив `.tar.gz`:
 
 ```sh
-tar -czf build/tempest.tar.gz -C /path/to/zuul-logs \
-  job-output.txt controller/logs/ovn/ovn-northd_log.txt
-
-./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml --workers 1 --timings build/tempest.tar.gz
-./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml --workers 4 --timings build/tempest.tar.gz
+./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml --workers 1 --timings /path/to/zuul-logs
+./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml --workers 4 --timings /path/to/zuul-logs
 ```
 
-Профиль задаёт пути внутри архива и признаки, которые должны встретиться в одной строке. Отчёт показывает найденные правила и строки с номерами. `--timings` измеряет вызовы поискового движка отдельно от распаковки.
+Пути в профиле относятся к корню каталога или распакованного архива. Отчёт показывает найденные правила и строки с номерами. `--timings` измеряет поиск отдельно от подготовки входа.
 
 ## Как мы работаем
 
