@@ -5,7 +5,7 @@ import (
 	"logq/src/cppengine"
 	"logq/src/internal/archive"
 	"logq/src/internal/engine"
-	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -29,20 +29,19 @@ type rowData []string
 // второй - error
 // будет содержать вывод в случае ошибки
 func HandleOverview(req *engine.OverviewRequest) (string, error) {
-	tempDir, fileNames, err := archive.UnpackArchive(req.ArchiveName)
+	input, err := archive.OpenInput(req.ArchiveName)
+	if err != nil {
+		return "", fmt.Errorf("Error while processing input: %w", err)
+	}
 	defer func() {
-		errIn := os.RemoveAll(tempDir)
-		if errIn != nil {
-			fmt.Printf("Error in HandleOverview:\ncall os.RemoveAll: %s\n", errIn.Error())
+		if err := input.Close(); err != nil {
+			fmt.Printf("Error in HandleOverview: %s\n", err)
 		}
 	}()
 
-	if err != nil {
-		return "", fmt.Errorf("Error while processing input file: %w", err)
-	}
-
+	fileNames := input.Files
 	if len(fileNames) == 0 {
-		return "No log files in archive", nil
+		return "No log files in input", nil
 	}
 	// используем значение от райнтама
 	workerThreadNum := runtime.GOMAXPROCS(0)
@@ -63,7 +62,7 @@ func HandleOverview(req *engine.OverviewRequest) (string, error) {
 	}
 
 	return overviewOutput(
-		tempDir, fileNames, stats, workerThreadNum, seconds, maxResults), nil
+		input.Root, fileNames, stats, workerThreadNum, seconds, maxResults), nil
 }
 
 func overviewOutput(rootDir string,
@@ -105,7 +104,10 @@ func overviewOutput(rootDir string,
 	fileResultsForOutput := make([]FileResult, fileResNumForOutput)
 	for i := 0; i < fileResNumForOutput; i++ {
 		fName := fileNames[i]
-		srcPath := fName[len(rootDir)+1:]
+		srcPath, err := filepath.Rel(rootDir, fName)
+		if err != nil {
+			srcPath = fName
+		}
 
 		fileResultsForOutput[i] = FileResult{
 			Path:        srcPath,

@@ -28,12 +28,12 @@ func ProcessArgs(args []string) (Command, error) {
 		return HelpCommand, nil
 	case string(GrepCommand):
 		//еще минимум 2 аргумента должно быть
-		//паттерн и путь к архиву
+		//паттерн и путь к логам
 		//we also need minimum 2 args
-		//pattern and archive name
+		//pattern and input path
 		if len(args) < 4 {
 			return "", errors.New("Not enough arguments\n\"grep\" command usage:\n" +
-				ProgramName + " --grep [PATTERN] [PATH_TO_ARCHIVE]")
+				ProgramName + " --grep [PATTERN] [INPUT]")
 		}
 
 		return GrepCommand, nil
@@ -42,7 +42,7 @@ func ProcessArgs(args []string) (Command, error) {
 		//we also need minimum 1 arg
 		if len(args) < 3 {
 			return "", errors.New("Not enough arguments\n\"overview\" command usage:\n" +
-				ProgramName + " --overview [PATH_TO_ARCHIVE]")
+				ProgramName + " --overview [INPUT]")
 		}
 
 		return OverviewCommand, nil

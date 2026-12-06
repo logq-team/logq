@@ -6,7 +6,6 @@ import (
 	"logq/src/internal/archive"
 	"logq/src/internal/engine"
 	"math"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -14,20 +13,19 @@ import (
 )
 
 func HandleGrep(req *engine.GrepRequest) (string, error) {
-	tempDir, paths, err := archive.UnpackArchive(req.ArchiveName)
+	input, err := archive.OpenInput(req.ArchiveName)
+	if err != nil {
+		return "", fmt.Errorf("Error while processing input: %w", err)
+	}
 	defer func() {
-		errIn := os.RemoveAll(tempDir)
-		if errIn != nil {
-			fmt.Printf("Error in HandleGrep:\ncall os.RemoveAll: %s\n", errIn.Error())
+		if err := input.Close(); err != nil {
+			fmt.Printf("Error in HandleGrep: %s\n", err)
 		}
 	}()
 
-	if err != nil {
-		return "", fmt.Errorf("Error while processing input file: %w", err)
-	}
-
+	paths := input.Files
 	if len(paths) == 0 {
-		return "No log files in archive", nil
+		return "No log files in input", nil
 	}
 
 	// используем значение от райнтама
@@ -49,7 +47,7 @@ func HandleGrep(req *engine.GrepRequest) (string, error) {
 		return "", fmt.Errorf("Error in HandleGrep: %w", err)
 	}
 
-	return PrepareGrepOutput(req, tempDir, paths, &res, seconds), nil
+	return PrepareGrepOutput(req, input.Root, paths, &res, seconds), nil
 }
 
 // TODO можно распараллелить
