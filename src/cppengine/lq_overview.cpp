@@ -1,35 +1,17 @@
 #include "lq_overview.h"
 #include "overview.h"
+#include "file_tasks.h"
 
-#include <algorithm>
-#include <filesystem>
-#include <limits>
 #include <stdexcept>
-#include <system_error>
 #include <vector>
 
-using std::error_code;
-using std::filesystem::file_size;
 using std::ios;
 using std::ifstream;
-using std::min;
 using std::runtime_error;
-using std::streamoff;
 using std::vector;
-using int_limits = std::numeric_limits<int>;
-using stream_limits = std::numeric_limits<streamoff>;
 
 namespace
 {
-constexpr streamoff range_size = 8 * 1024 * 1024;
-
-struct file_task {
-    size_t file_index;
-    streamoff begin;
-    streamoff end;
-    bool whole_file;
-};
-
 int32_t validate_request(
     const lq_overview_request* request,
     const lq_file_stats* results,
@@ -102,31 +84,6 @@ int32_t process_files_sequential(const lq_overview_request* request, lq_file_sta
     return LQ_CALL_OK;
 }
 
-vector<file_task> make_file_tasks(const lq_overview_request* request)
-{
-    vector<file_task> tasks;
-    for (size_t i = 0; i < request->file_count; ++i)
-    {
-        error_code error;
-        const auto size = file_size(request->paths[i], error);
-        // Leave small files and paths with unknown sizes to the whole file reader
-        if (error || size <= range_size || size > stream_limits::max())
-        {
-            tasks.push_back({i, 0, 0, true});
-            continue;
-        }
-
-        const streamoff length = static_cast<streamoff>(size);
-        for (streamoff begin = 0; begin < length;)
-        {
-            const streamoff end = begin + min(range_size, length - begin);
-            tasks.push_back({i, begin, end, false});
-            begin = end;
-        }
-    }
-    return tasks;
-}
-
 void merge_file_stats(lq_file_stats& total, const lq_file_stats& part)
 {
     if (total.status != LQ_FILE_OK)
@@ -148,29 +105,17 @@ void merge_file_stats(lq_file_stats& total, const lq_file_stats& part)
 
 int32_t process_files_parallel(const lq_overview_request* request, lq_file_stats* results)
 {
-    const vector<file_task> tasks = make_file_tasks(request);
+    const vector<file_task> tasks = make_file_tasks({request->paths, request->file_count});
     if (tasks.empty())
     {
         return LQ_CALL_OK;
     }
 
     vector<lq_file_stats> partial_results(tasks.size());
-    // Limit requested threads to the task count and the OpenMP int range
-    const int worker_count = static_cast<int>(min<size_t>({
-        request->workers,
-        tasks.size(),
-        int_limits::max()
-    }));
-
-    // Each free thread takes one task which is a whole file or a byte range
-    // Each task writes to its own result without shared file counters
-    // The OS schedules these threads on CPU cores
-    #pragma omp parallel for num_threads(worker_count) schedule(dynamic, 1)
-    for (size_t i = 0; i < tasks.size(); ++i)
+    run_file_tasks(tasks, request->workers, [&](size_t i, const file_task& task)
     {
-        const file_task& task = tasks[i];
         process_file(request->paths[task.file_index], partial_results[i], &task);
-    }
+    });
 
     // The parallel loop has finished before merging results in input file order
     for (size_t i = 0; i < request->file_count; ++i)
