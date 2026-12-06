@@ -3,6 +3,7 @@ profile: openstack-tempest
 sources:
   console: job-output.txt
   ovn: controller/logs/ovn/ovn-northd_log.txt
+  tempest: controller/logs/tempest_log.txt
 
 signals:
   ovn_socket_error:
@@ -17,9 +18,26 @@ signals:
       - "unix:/var/run/ovn/ovnnb_db.sock"
       - "connection attempt failed"
 
+  resize_test_failed:
+    source: console
+    contains_all:
+      - "AttachVolumeMultiAttachTest.test_resize_server_with_multiattached_volume"
+      - "... FAILED"
+
+  resize_ssh_timeout:
+    source: tempest
+    contains_all:
+      - "Caller: AttachVolumeMultiAttachTest:test_resize_server_with_multiattached_volume."
+      - "Timeout trying to ssh to server"
+
 rules:
   - id: ovn-socket-timeout
     require: [ovn_socket_error]
     supporting: [ovn_connection_failed]
     stage: "DevStack setup"
     summary: "DevStack stopped while waiting for the OVN Northbound socket"
+
+  - id: tempest-resize-ssh-timeout
+    require: [resize_test_failed, resize_ssh_timeout]
+    stage: "Tempest tests"
+    summary: "Tempest timed out waiting for SSH after resizing a VM with a multiattached volume"

@@ -1,0 +1,15 @@
+profile: sample-service
+
+sources:
+  app: cpp2/test.log
+
+signals:
+  connection_failure:
+    source: app
+    contains_all: ["ERROR", "connection failed"]
+
+rules:
+  - id: connection-failure
+    require: [connection_failure]
+    stage: "Service runtime"
+    summary: "The service logged a connection failure"
