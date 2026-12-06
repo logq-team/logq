@@ -14,12 +14,17 @@ READER_SOURCE = src/cppengine/file_reader.cpp
 READER_HEADER = src/cppengine/file_reader.h
 TASK_SOURCE = src/cppengine/file_tasks.cpp
 TASK_HEADER = src/cppengine/file_tasks.h
+GREP_FILE ?= $(OVERVIEW_FILE)
+GREP_PATTERNS ?= ERROR WARN
+GREP_SOURCE = src/cppengine/grep.cpp
+GREP_HEADER = src/cppengine/grep.h
 CXX_DEBUG_FLAGS = -O0 -g3 -fno-omit-frame-pointer
 
 .PHONY: all build debug test hooks overview-demo cpp-test overview-api-demo
 .PHONY: debug-demo overview-demo-debug overview-api-demo-debug
 .PHONY: overview-bench overview-bench-debug
 .PHONY: overview-range-demo overview-range-demo-debug
+.PHONY: grep-demo grep-demo-debug
 
 all: build
 
@@ -105,6 +110,23 @@ build/overview-benchmark-debug: examples/overview_benchmark/main.cpp src/cppengi
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(CXX_DEBUG_FLAGS) -std=c++23 -fopenmp -Wall -Wextra -Wpedantic -I src/cppengine \
 		examples/overview_benchmark/main.cpp src/cppengine/lq_overview.cpp $(TASK_SOURCE) src/cppengine/overview.cpp $(READER_SOURCE) -o $@
+
+grep-demo: build/grep-demo
+	./build/grep-demo "$(GREP_FILE)" $(GREP_PATTERNS)
+
+build/grep-demo: examples/grep/main.cpp $(GREP_SOURCE) $(GREP_HEADER) $(READER_SOURCE) $(READER_HEADER) src/cppengine/log.h Makefile
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -Wall -Wextra -Wpedantic -I src/cppengine \
+		examples/grep/main.cpp $(GREP_SOURCE) $(READER_SOURCE) -o $@
+
+grep-demo-debug: build/grep-demo-debug
+	$(GDB) -q -ex 'break main' -ex 'break grep_file' -ex run \
+		--args ./build/grep-demo-debug "$(GREP_FILE)" $(GREP_PATTERNS)
+
+build/grep-demo-debug: examples/grep/main.cpp $(GREP_SOURCE) $(GREP_HEADER) $(READER_SOURCE) $(READER_HEADER) src/cppengine/log.h Makefile
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(CXX_DEBUG_FLAGS) -std=c++23 -Wall -Wextra -Wpedantic -I src/cppengine \
+		examples/grep/main.cpp $(GREP_SOURCE) $(READER_SOURCE) -o $@
 
 hooks:
 	git config core.hooksPath .githooks
