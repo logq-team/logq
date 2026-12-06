@@ -46,7 +46,6 @@ typedef struct {
     void* internal;
 } lq_grep_result;
 
-// Contract only with implementation provided by a later task
 // Reuse lq_call_status and lq_file_status from lq_overview.h
 // Require workers >= 1 and pattern_count >= 1
 // count_only must be 0 or 1 and max_matches must be positive unless count_only is 1

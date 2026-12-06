@@ -8,6 +8,7 @@ import "C"
 import (
 	"errors"
 	"runtime"
+	"strings"
 	"unsafe"
 )
 
@@ -55,11 +56,13 @@ type Match struct {
 }
 
 func GrepCall(paths []string, patterns []string, options GrepOptions) (GrepResult, error) {
-	if len(paths) == 0 {
-		return GrepResult{}, nil
-	}
 	if len(patterns) == 0 {
 		return GrepResult{}, errors.New("At least one pattern is required")
+	}
+	for _, path := range paths {
+		if strings.IndexByte(path, 0) >= 0 {
+			return GrepResult{}, errors.New("File path must not contain NUL")
+		}
 	}
 
 	cPaths := make([]*C.char, len(paths))
@@ -90,8 +93,12 @@ func GrepCall(paths []string, patterns []string, options GrepOptions) (GrepResul
 		countOnly = 1
 	}
 
+	var pathData **C.char
+	if len(cPaths) > 0 {
+		pathData = &cPaths[0]
+	}
 	req := &C.lq_grep_request{
-		paths:         &cPaths[0],
+		paths:         pathData,
 		file_count:    C.size_t(len(paths)),
 		patterns:      &cPatterns[0],
 		pattern_count: C.size_t(len(patterns)),
@@ -108,7 +115,9 @@ func GrepCall(paths []string, patterns []string, options GrepOptions) (GrepResul
 	defer C.lq_grep_free(res)
 
 	pinner.Pin(req)
-	pinner.Pin(&cPaths[0])
+	if len(cPaths) > 0 {
+		pinner.Pin(&cPaths[0])
+	}
 	pinner.Pin(&cPatterns[0])
 
 	status := C.lq_grep(req, res)
@@ -121,6 +130,8 @@ func GrepCall(paths []string, patterns []string, options GrepOptions) (GrepResul
 			outErr = errors.New("Processing failed: unsupported")
 		case C.LQ_CALL_INTERNAL_ERROR:
 			outErr = errors.New("Processing failed: internal error")
+		default:
+			outErr = errors.New("Processing failed: unknown engine status")
 		}
 		return GrepResult{}, outErr
 	}
@@ -147,7 +158,7 @@ func GrepCall(paths []string, patterns []string, options GrepOptions) (GrepResul
 			fileIndex := int(r.file_index)
 			out.Files[fileIndex].Matches = append(out.Files[fileIndex].Matches, Match{
 				LineNumber: uint64(r.line_number),
-				Text:       C.GoStringN(r.text, C.int(r.length)),
+				Text:       string(unsafe.Slice((*byte)(unsafe.Pointer(r.text)), r.length)),
 			})
 		}
 	}

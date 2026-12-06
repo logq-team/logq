@@ -93,6 +93,22 @@ tty
 make overview-api-demo-debug GDB='gdb -tui -ex "set inferior-tty /dev/pts/7"'
 ```
 
+## Grep
+
+```sh
+make
+./build/logq --grep ERROR res/archive_cpp2.tar.gz
+./build/logq --grep -n --max-matches 3 'ERROR|WARN' res/archive_cpp2.tar.gz
+./build/logq --grep -c ERROR res/archive_cpp2.tar.gz
+```
+
+Нативный пример и отладка
+
+```sh
+make grep-demo
+make grep-demo-debug
+```
+
 ## Как мы работаем
 
 Задачи ведём на доске [Projects](https://github.com/orgs/logq-team/projects/1). Любая работа начинается с issue, а любой код попадает в `main` только через PR.
