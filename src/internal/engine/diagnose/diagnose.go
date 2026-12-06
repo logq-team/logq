@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -16,7 +15,7 @@ import (
 	"logq/src/internal/archive"
 )
 
-const usage = "logq --diagnose --config PROFILE.yaml [--workers N] [--timings] ARCHIVE.tar.gz"
+const usage = "logq --diagnose --config PROFILE.yaml [--workers N] [--timings] INPUT"
 const candidateLimit = 128
 
 type evidence struct {
@@ -44,15 +43,15 @@ func Run(args []string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("reading profile: %w", err)
 	}
-	root, paths, err := archive.UnpackArchive(flags.Arg(0))
+	input, err := archive.OpenInput(flags.Arg(0))
 	if err != nil {
-		return "", fmt.Errorf("unpacking archive: %w", err)
+		return "", fmt.Errorf("opening input: %w", err)
 	}
-	defer os.RemoveAll(root)
+	defer input.Close()
 
-	files := make(map[string]string, len(paths))
-	for _, path := range paths {
-		relative, err := filepath.Rel(root, path)
+	files := make(map[string]string, len(input.Files))
+	for _, path := range input.Files {
+		relative, err := filepath.Rel(input.Root, path)
 		if err != nil {
 			return "", err
 		}
