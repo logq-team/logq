@@ -1,0 +1,25 @@
+profile: openstack-tempest
+
+sources:
+  console: job-output.txt
+  ovn: controller/logs/ovn/ovn-northd_log.txt
+
+signals:
+  ovn_socket_error:
+    source: console
+    contains_all:
+      - "[ERROR]"
+      - "Socket /var/run/ovn/ovnnb_db.sock not found"
+
+  ovn_connection_failed:
+    source: ovn
+    contains_all:
+      - "unix:/var/run/ovn/ovnnb_db.sock"
+      - "connection attempt failed"
+
+rules:
+  - id: ovn-socket-timeout
+    require: [ovn_socket_error]
+    supporting: [ovn_connection_failed]
+    stage: "DevStack setup"
+    summary: "DevStack stopped while waiting for the OVN Northbound socket"

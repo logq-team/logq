@@ -9,6 +9,7 @@ type Command string
 const (
 	HelpCommand     Command = "--help"
 	GrepCommand     Command = "--grep"
+	DiagnoseCommand Command = "--diagnose"
 	OverviewCommand Command = "--overview"
 )
 
@@ -26,6 +27,8 @@ func ProcessArgs(args []string) (Command, error) {
 	switch commandName {
 	case string(HelpCommand):
 		return HelpCommand, nil
+	case string(DiagnoseCommand):
+		return DiagnoseCommand, nil
 	case string(GrepCommand):
 		//еще минимум 2 аргумента должно быть
 		//паттерн и путь к логам
