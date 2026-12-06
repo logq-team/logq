@@ -21,7 +21,7 @@ using int_limits = std::numeric_limits<int>;
 using stream_limits = std::numeric_limits<streamoff>;
 
 namespace {
-constexpr streamoff range_size = 8 * 1024 * 1024;
+constexpr streamoff range_size = 1 * 1024 * 1024;
 }
 
 vector<file_task> make_file_tasks(span<const char* const> paths)

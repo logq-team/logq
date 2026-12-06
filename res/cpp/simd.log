@@ -1,0 +1,3 @@
+2026-11-26T10:00:00 INFO service=api request=example operation=connect
+2026-11-26T10:00:01 ERROR connection refused while contacting dependency
+2026-11-26T10:00:02 WARNING retry scheduled after timeout

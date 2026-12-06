@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
+using logq::literal_matcher;
 using std::ifstream;
 using std::ios;
 using std::make_unique;
@@ -17,7 +18,7 @@ using std::move;
 using std::runtime_error;
 using std::size_t;
 using std::span;
-using std::string_view;
+using std::string;
 using std::uint64_t;
 using std::vector;
 
@@ -60,7 +61,7 @@ int32_t validate_request(const lq_grep_request* request)
 
 grep_file_result process_file(
     const char* path,
-    const vector<string_view>& patterns,
+    const literal_matcher& matcher,
     bool count_only,
     uint64_t match_limit,
     lq_grep_file_stats& stats,
@@ -76,8 +77,8 @@ grep_file_result process_file(
     try
     {
         grep_file_result result = task == nullptr || task->whole_file
-            ? grep_file(file, patterns, count_only, match_limit)
-            : grep_file_range(file, task->begin, task->end, patterns, count_only, match_limit);
+            ? grep_file(file, matcher, count_only, match_limit)
+            : grep_file_range(file, task->begin, task->end, matcher, count_only, match_limit);
         stats = {result.lines, result.matching_lines, LQ_FILE_OK};
         return result;
     }
@@ -88,25 +89,25 @@ grep_file_result process_file(
     }
 }
 
-void process_sequential(const lq_grep_request& request, const vector<string_view>& patterns, grep_storage& storage)
+void process_sequential(const lq_grep_request& request, const literal_matcher& matcher, grep_storage& storage)
 {
     uint64_t remaining = request.max_matches;
     for (size_t i = 0; i < request.file_count; ++i)
     {
         grep_file_result& part = storage.file_results[i];
-        part = process_file(request.paths[i], patterns, request.count_only, remaining, storage.files[i]);
+        part = process_file(request.paths[i], matcher, request.count_only, remaining, storage.files[i]);
         remaining -= part.matches.size();
     }
 }
 
-void process_parallel(const lq_grep_request& request, const vector<string_view>& patterns, grep_storage& storage)
+void process_parallel(const lq_grep_request& request, const literal_matcher& matcher, grep_storage& storage)
 {
     const vector<file_task> tasks = make_file_tasks({request.paths, request.file_count});
     vector<lq_grep_file_stats> counts(tasks.size());
     // Count first so text quotas can follow input order rather than thread completion order
     run_file_tasks(tasks, request.workers, [&](size_t i, const file_task& task)
     {
-        process_file(request.paths[task.file_index], patterns, true, 0, counts[i], &task);
+        process_file(request.paths[task.file_index], matcher, true, 0, counts[i], &task);
     });
 
     uint64_t remaining = request.max_matches;
@@ -145,7 +146,7 @@ void process_parallel(const lq_grep_request& request, const vector<string_view>&
             {
                 if (quotas[local] > 0)
                 {
-                    parts[local] = process_file(request.paths[file_index], patterns, false,
+                    parts[local] = process_file(request.paths[file_index], matcher, false,
                         quotas[local], counts[first + local], &task);
                 }
             });
@@ -193,22 +194,25 @@ int32_t lq_grep(const lq_grep_request* request, lq_grep_result* result)
     }
     try
     {
-        vector<string_view> patterns;
+        vector<string> patterns;
+        patterns.reserve(request->pattern_count);
         for (size_t i = 0; i < request->pattern_count; ++i)
         {
             const lq_pattern& pattern = request->patterns[i];
-            patterns.push_back(pattern.length == 0 ? string_view{} : string_view(pattern.data, pattern.length));
+            patterns.emplace_back(pattern.length == 0 ? "" : pattern.data, pattern.length);
         }
+        // The scalar substring search was faster on the measured grep workload
+        const literal_matcher matcher(move(patterns));
         auto storage = make_unique<grep_storage>();
         storage->files.resize(request->file_count);
         storage->file_results.resize(request->file_count);
         if (request->workers == 1)
         {
-            process_sequential(*request, patterns, *storage);
+            process_sequential(*request, matcher, *storage);
         }
         else
         {
-            process_parallel(*request, patterns, *storage);
+            process_parallel(*request, matcher, *storage);
         }
         bool truncated = false;
         // Build views only after all owning strings have reached their final locations
