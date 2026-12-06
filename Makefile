@@ -46,11 +46,15 @@ test: cpp-test
 cpp-test: build/overview-test
 	./build/overview-test
 
-build/overview-test: tests/cpp/overview_test.cpp src/cppengine/overview.cpp $(READER_SOURCE) src/cppengine/overview.h $(READER_HEADER) src/cppengine/lq_overview.cpp $(TASK_SOURCE) src/cppengine/lq_overview.h $(TASK_HEADER) Makefile
+build/overview-test: tests/cpp/overview_test.cpp tests/cpp/grep_test.cpp tests/cpp/grep_api_test.cpp tests/cpp/temporary_file.h \
+		src/cppengine/overview.cpp $(READER_SOURCE) $(GREP_SOURCE) src/cppengine/overview.h \
+		$(READER_HEADER) $(GREP_HEADER) src/cppengine/lq_overview.cpp $(TASK_SOURCE) src/cppengine/lq_overview.h $(TASK_HEADER) \
+		src/cppengine/lq_grep.cpp src/cppengine/lq_grep.h Makefile
 	@$(PKG_CONFIG) --exists gtest_main || { echo "[CPP][ERROR] Install libgtest-dev and pkg-config to run C++ tests" >&2; exit 1; }
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++23 -fopenmp -Wall -Wextra -Wpedantic -I src/cppengine \
-		$(shell $(PKG_CONFIG) --cflags gtest_main) tests/cpp/overview_test.cpp src/cppengine/overview.cpp $(READER_SOURCE) src/cppengine/lq_overview.cpp $(TASK_SOURCE) \
+		$(shell $(PKG_CONFIG) --cflags gtest_main) tests/cpp/overview_test.cpp tests/cpp/grep_test.cpp tests/cpp/grep_api_test.cpp \
+		src/cppengine/overview.cpp $(READER_SOURCE) $(GREP_SOURCE) src/cppengine/lq_overview.cpp $(TASK_SOURCE) src/cppengine/lq_grep.cpp \
 		-o $@ $(shell $(PKG_CONFIG) --libs gtest_main)
 
 overview-demo: build/overview-demo

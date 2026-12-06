@@ -1,62 +1,28 @@
 #include "overview.h"
 #include "lq_overview.h"
+#include "file_reader.h"
+#include "temporary_file.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <cstdio>
-#include <cstdlib>
 #include <limits>
 #include <stdexcept>
-#include <unistd.h>
+#include <vector>
 
 using std::ifstream;
 using std::invalid_argument;
 using std::ios;
 using std::min;
-using std::ofstream;
 using std::ostream;
-using std::remove;
 using std::runtime_error;
 using std::size_t;
 using std::string;
 using std::streamoff;
+using std::vector;
 using uint32_limits = std::numeric_limits<uint32_t>;
 
 namespace {
-
-class temporary_file {
-public:
-    temporary_file()
-    {
-        char name[]{"/tmp/logq-overview-test-XXXXXX"};
-        const int fd = mkstemp(name);
-        if (fd == -1)
-        {
-            throw runtime_error("can't create temporary file");
-        }
-        close(fd);
-        path = name;
-    }
-
-    ~temporary_file()
-    {
-        remove(path.c_str());
-    }
-
-    void write(const string& content)
-    {
-        ofstream file(path, ios::binary | ios::trunc);
-        file.write(content.data(), content.size());
-        file.close();
-        if (!file)
-        {
-            throw runtime_error("can't write temporary file");
-        }
-    }
-
-    string path;
-};
 
 struct test_case {
     const char* name;
@@ -140,6 +106,92 @@ TEST_F(overview_test, ReadFailure)
     ASSERT_TRUE(file.is_open());
     file.setstate(ios::badbit);
     EXPECT_THROW(analyze_file(file), runtime_error);
+}
+
+class file_reader_test : public overview_test {
+};
+
+TEST_F(file_reader_test, ReportsLineMetadata)
+{
+    const string content = "ERROR\r\n\nWARN";
+    for (bool ranged : {false, true})
+    {
+        SCOPED_TRACE(ranged);
+        input.write(ranged ? "skip\n" + content : content);
+        ifstream file(input.path, ios::binary);
+        vector<string> texts;
+        vector<size_t> numbers;
+        vector<bool> newlines;
+        const line_handler handler = [&](const file_line& line)
+        {
+            texts.emplace_back(line.text);
+            numbers.push_back(line.number);
+            newlines.push_back(line.has_newline);
+        };
+
+        const read_stats stats = ranged
+            ? read_file_lines_range(file, 2, 14, handler)
+            : read_file_lines(file, handler);
+
+        EXPECT_EQ(stats.bytes, content.size());
+        EXPECT_EQ(stats.lines, 3);
+        EXPECT_EQ(texts, (vector<string>{"ERROR\r", "", "WARN"}));
+        EXPECT_EQ(numbers, (vector<size_t>{1, 2, 3}));
+        EXPECT_EQ(newlines, (vector<bool>{true, true, false}));
+    }
+}
+
+TEST_F(file_reader_test, EmptyReadsDoNotCallHandler)
+{
+    const line_handler handler = [](const file_line&)
+    {
+        ADD_FAILURE() << "Unexpected line from an empty read";
+    };
+    input.write("");
+    ifstream file(input.path, ios::binary);
+    read_stats stats = read_file_lines(file, handler);
+    EXPECT_EQ(stats.bytes, 0);
+    EXPECT_EQ(stats.lines, 0);
+
+    stats = read_file_lines_range(file, 0, 0, handler);
+    EXPECT_EQ(stats.bytes, 0);
+    EXPECT_EQ(stats.lines, 0);
+    file.close();
+
+    input.write(string(64, 'x') + "\nWARN");
+    file.open(input.path, ios::binary);
+    stats = read_file_lines_range(file, 8, 16, handler);
+    EXPECT_EQ(stats.bytes, 0);
+    EXPECT_EQ(stats.lines, 0);
+    EXPECT_EQ(file.tellg(), 16);
+}
+
+TEST_F(file_reader_test, AdjacentRangesPreserveText)
+{
+    const string content = string("A\0B\r\n", 5) + "\nПривет\n" + string(64, 'x');
+    const vector<string> expected = {string("A\0B\r", 4), "", "Привет", string(64, 'x')};
+    input.write(content);
+    ifstream file(input.path, ios::binary);
+    const streamoff length = static_cast<streamoff>(content.size());
+
+    for (streamoff split = 0; split <= length; ++split)
+    {
+        SCOPED_TRACE(split);
+        vector<string> texts;
+        size_t local_number = 0;
+        const line_handler handler = [&](const file_line& line)
+        {
+            EXPECT_EQ(line.number, ++local_number);
+            texts.emplace_back(line.text);
+        };
+        const read_stats left = read_file_lines_range(file, 0, split, handler);
+        local_number = 0;
+        const read_stats right = read_file_lines_range(file, split, length, handler);
+
+        EXPECT_EQ(texts, expected);
+        EXPECT_EQ(left.bytes + right.bytes, content.size());
+        EXPECT_EQ(left.lines + right.lines, expected.size());
+    }
 }
 
 class overview_range_test : public overview_test {
