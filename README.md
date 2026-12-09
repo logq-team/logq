@@ -93,6 +93,15 @@ tty
 make overview-api-demo-debug GDB='gdb -tui -ex "set inferior-tty /dev/pts/7"'
 ```
 
+## Каталог с логами
+
+```sh
+./build/logq --overview ./logs --all
+./build/logq --grep -n ERROR ./logs
+```
+
+LogQ рекурсивно читает обычные файлы каталога и выводит пути относительно его корня. Вместо каталога можно передать архив `.tar.gz`.
+
 ## Как мы работаем
 
 Задачи ведём на доске [Projects](https://github.com/orgs/logq-team/projects/1). Любая работа начинается с issue, а любой код попадает в `main` только через PR.

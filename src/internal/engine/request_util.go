@@ -122,10 +122,10 @@ func PrepareRequestForGrep(args []string) (*GrepRequest, error) {
 		return nil, errors.New("Grep pattern is required")
 	}
 	if !req.ArchiveNamePrepared {
-		return nil, errors.New("Archive name is required")
+		return nil, errors.New("Input path is required")
 	}
 	if trackingMap[PatternArgForMap] != len(args)-2 || trackingMap[ArchiveArgForMap] != len(args)-1 {
-		return nil, errors.New("Pattern and archive name must be last arguments")
+		return nil, errors.New("Pattern and input path must be last arguments")
 	}
 	if req.MaxMatchesPrepared && req.MaxMatchesFlag == 0 && !req.CountOnlyFlag {
 		return nil, errors.New("Argument for \"--max-matches\" must be positive without -c")
@@ -181,7 +181,7 @@ func processGrepArg(req *GrepRequest, args []string, currI int, trackingMap map[
 		return currI + 1, nil
 	default:
 		if req.ArchiveNamePrepared {
-			return 0, errors.New("Archive name must be last argument")
+			return 0, errors.New("Input path must be last argument")
 		}
 		if req.PatternPrepared {
 			trackingMap[ArchiveArgForMap] = currI
