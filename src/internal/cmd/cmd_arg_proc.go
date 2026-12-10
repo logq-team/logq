@@ -2,14 +2,16 @@ package cmd
 
 import (
 	"errors"
+	"os"
 )
 
 type Command string
 
 const (
-	HelpCommand     Command = "--help"
-	GrepCommand     Command = "--grep"
-	OverviewCommand Command = "--overview"
+	HelpCommand         Command = "--help"
+	GrepCommand         Command = "--grep"
+	OverviewCommand     Command = "--overview"
+	GrepWithConfCommand Command = "config_grep"
 )
 
 const (
@@ -47,6 +49,10 @@ func ProcessArgs(args []string) (Command, error) {
 
 		return OverviewCommand, nil
 	default:
+		if CheckArgsForConfig(args[1:]) {
+			return GrepWithConfCommand, nil
+		}
+
 		if len(commandName) >= 2 && commandName[:2] == "--" {
 			return "", errors.New("Unknown flag\n" +
 				"Type \"" + ProgramName + " --help\" for more information\n")
@@ -56,4 +62,28 @@ func ProcessArgs(args []string) (Command, error) {
 		}
 
 	}
+}
+
+func CheckArgsForConfig(args []string) bool {
+	if len(args) != 2 {
+		return false
+	}
+
+	configPath := args[0]
+	archivePath := args[1]
+
+	configPathStat, err := os.Stat(configPath)
+	if err != nil {
+		return false
+	}
+	archivePathStat, err := os.Stat(archivePath)
+	if err != nil {
+		return false
+	}
+
+	if configPathStat.Mode().IsRegular() && archivePathStat.Mode().IsRegular() {
+		return true
+	}
+
+	return false
 }
