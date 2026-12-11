@@ -7,7 +7,6 @@ import (
 	"logq/src/internal/engine"
 	"math"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -28,16 +27,13 @@ func HandleGrep(req *engine.GrepRequest) (string, error) {
 		return "No log files in input", nil
 	}
 
-	// используем значение от райнтама
-	workerThreadNum := runtime.GOMAXPROCS(0)
-
 	var maxMatches uint64 = math.MaxUint64
 	if req.MaxMatchesPrepared {
 		maxMatches = uint64(req.MaxMatchesFlag)
 	}
 	start := time.Now()
 	res, err := cppengine.GrepCall(paths, req.PatternStrings, cppengine.GrepOptions{
-		Workers:    uint32(workerThreadNum),
+		Workers:    engine.WorkerCount(req.Workers),
 		CountOnly:  req.CountOnlyFlag,
 		MaxMatches: maxMatches,
 	})

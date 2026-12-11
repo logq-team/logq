@@ -6,7 +6,6 @@ import (
 	"logq/src/internal/archive"
 	"logq/src/internal/engine"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -43,11 +42,10 @@ func HandleOverview(req *engine.OverviewRequest) (string, error) {
 	if len(fileNames) == 0 {
 		return "No log files in input", nil
 	}
-	// используем значение от райнтама
-	workerThreadNum := runtime.GOMAXPROCS(0)
+	workerThreadNum := engine.WorkerCount(req.Workers)
 
 	start := time.Now()
-	stats, err := cppengine.OverviewCall(fileNames, workerThreadNum)
+	stats, err := cppengine.OverviewCall(fileNames, int(workerThreadNum))
 	seconds := time.Since(start).Seconds()
 
 	if err != nil {
@@ -68,7 +66,7 @@ func HandleOverview(req *engine.OverviewRequest) (string, error) {
 func overviewOutput(rootDir string,
 	fileNames []string,
 	results []cppengine.FileStats,
-	workerThreadsNum int,
+	workerThreadsNum uint32,
 	timeForScanningInSec float64,
 	maxFileResultsForOutput int) string {
 	var outputResB strings.Builder
