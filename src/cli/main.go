@@ -50,15 +50,15 @@ func main() {
 			fmt.Println(output)
 		}
 	case cmd.GrepWithConfCommand:
-		configPath := args[2]
-		archivePath := args[3]
+		configPath := args[1]
+		inputLogs := args[2]
 
 		cfg, err := config.PrepareConfig(configPath)
 		if err != nil {
 			fmt.Println(err.Error())
 		}
 
-		output, err := config.HandleConfigGrep(archivePath, cfg)
+		output, err := config.HandleConfigGrep(inputLogs, cfg)
 		if err != nil {
 			fmt.Println(err.Error())
 		} else {

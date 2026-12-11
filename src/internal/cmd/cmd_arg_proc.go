@@ -49,6 +49,7 @@ func ProcessArgs(args []string) (Command, error) {
 
 		return OverviewCommand, nil
 	default:
+		//checking whether the operation is a grep command with a config
 		if CheckArgsForConfig(args[1:]) {
 			return GrepWithConfCommand, nil
 		}
@@ -70,18 +71,19 @@ func CheckArgsForConfig(args []string) bool {
 	}
 
 	configPath := args[0]
-	archivePath := args[1]
+	logsInput := args[1]
 
 	configPathStat, err := os.Stat(configPath)
 	if err != nil {
 		return false
 	}
-	archivePathStat, err := os.Stat(archivePath)
+	logsInputStat, err := os.Stat(logsInput)
 	if err != nil {
 		return false
 	}
 
-	if configPathStat.Mode().IsRegular() && archivePathStat.Mode().IsRegular() {
+	//logsInput can be either archive or directory with log files
+	if configPathStat.Mode().IsRegular() && (logsInputStat.IsDir() || logsInputStat.Mode().IsRegular()) {
 		return true
 	}
 
