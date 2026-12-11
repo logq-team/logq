@@ -1,39 +1,115 @@
-# logq
+# LogQ
 
-Параллельный анализатор логов: Go-обвязка + C++-движок.
+Параллельный анализатор логов CI с CLI на Go и движком на C++.
 
-## Сборка во время разработки
+## Сборка
 
-```sh
-make
-mkdir -p build
-CGO_ENABLED=1 CXX="g++-14" go build -o build/logq ./src/cli
-```
-
-## Демка Go + C++ через cgo
-
-Нужны Go 1.22+ и GCC 14+ с поддержкой C++23 — для отладки GDB
-
-Запуск:
+Нужны Make, Go 1.22+ и GCC 14+ с поддержкой C++23 и OpenMP. Команды ниже запускаются из корня репозитория.
 
 ```sh
 make
-./build/logq --text hello --number 21
 ```
 
-Тесты:
+## Сценарий работы LogQ
+
+### Сводка и поиск
+
+Используем 26 сервисных логов OpenStack CI из `build/openstack-logs`, всего 179,42 MiB. Смотрим сводку, затем первые две строки с `ERROR` и полный счётчик совпадений.
 
 ```sh
-make test
+./build/logq --overview build/openstack-logs --all --workers=4
+./build/logq --grep -n --max-matches 2 --workers=4 ERROR build/openstack-logs
 ```
 
-Отладка с Go `main`:
+### Диагностика OpenStack CI
+
+Один YAML-профиль разбирает три сохранённых запуска. Первый остановился на этапе DevStack, второй завершился таймаутом SSH в Tempest, третий прошёл успешно.
 
 ```sh
-make debug-demo
+./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml \
+  --workers=4 build/diagnose/tempest-5b242eff
+
+./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml \
+  --workers=4 build/diagnose/tempest-ee3cb9bc
+
+./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml \
+  --workers=4 build/diagnose/tempest-success
 ```
 
-## C++: последовательный анализ файла
+Тот же сбой DevStack можно разобрать прямо из архива.
+
+```sh
+./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml \
+  --workers=4 --timings build/diagnose/tempest-5b242eff.tar.gz
+```
+
+### Замеры с Hyperfine
+
+Для замеров нужен `hyperfine` (`sudo apt install hyperfine` на Ubuntu). Сначала сравниваем `overview` на одном и четырёх воркерах. Затем сравниваем подсчёт строк с `ERROR` в LogQ и GNU `grep` на тех же файлах.
+
+```sh
+hyperfine --warmup 2 --runs 10 --shell=none --output=pipe \
+  './build/logq --overview build/openstack-logs --all --workers=1' \
+  './build/logq --overview build/openstack-logs --all --workers=4'
+
+hyperfine --warmup 2 --runs 10 --shell=sh --output=pipe \
+  'grep -FHc ERROR build/openstack-logs/screen-*.txt' \
+  './build/logq --grep -c --workers=4 ERROR build/openstack-logs'
+```
+
+В `Time (mean ± σ)` видно среднее время полной команды. В `Summary` видно, во сколько раз различаются времена. `--output=pipe` позволяет GNU `grep` выполнить полный поиск с подсчётом.
+
+## Свои логи
+
+Любая из трёх команд принимает каталог или архив `.tar.gz`. LogQ рекурсивно обходит обычные файлы каталога и выводит пути относительно его корня. Для повторных запросов можно использовать уже распакованный каталог.
+
+```sh
+./build/logq --overview ./logs --all --workers=4
+./build/logq --grep -n --workers 4 ERROR ./logs
+./build/logq --grep -c ERROR ./logs
+```
+
+Все три команды принимают `--workers N` и `--workers=N`. По умолчанию число воркеров берётся из `GOMAXPROCS`. `--workers 1` включает последовательную обработку.
+
+Для диагностики логов OpenStack CI используй профиль DevStack и Tempest. Пути в профиле считаются от корня входных логов. `--timings` показывает время поиска отдельно от подготовки входа.
+
+```sh
+./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml \
+  --workers 4 --timings /path/to/zuul-logs
+```
+
+[Отчёт проекта](report.pdf) · [Презентация](presentation.pdf)
+
+Для прогона на архиве из репозитория доступны те же команды.
+
+```sh
+./build/logq --overview res/archive_cpp2.tar.gz --all
+./build/logq --grep -n --max-matches 3 'ERROR|WARN' res/archive_cpp2.tar.gz
+./build/logq --diagnose --config examples/diagnose/sample-archive.yaml res/archive_cpp2.tar.gz
+```
+
+## Тесты
+
+Для тестов C++ нужны GoogleTest и `pkg-config`.
+
+```sh
+make test     # C++ и Go
+make cpp-test # только C++
+```
+
+## Отладка CLI
+
+Собери отладочную версию и остановись на `main` в Go. Пример использует рабочую команду `--grep` и тестовый архив.
+
+```sh
+make debug
+gdb -ex 'break main.main' -ex run --args ./build/logq-debug \
+  --grep -n ERROR res/archive_cpp2.tar.gz
+```
+
+## Стенды, отладка и замеры C++
+
+Последовательный анализ файла
 
 ```sh
 make overview-demo
@@ -53,13 +129,6 @@ make overview-range-demo OVERVIEW_BEGIN=0 OVERVIEW_END=20
 make overview-range-demo-debug OVERVIEW_BEGIN=0 OVERVIEW_END=20
 ```
 
-Тесты C++
-
-```sh
-sudo apt-get install g++-14 libgtest-dev pkg-config
-make cpp-test
-```
-
 Стенд общего интерфейса
 
 ```sh
@@ -70,6 +139,13 @@ make overview-api-demo
 
 ```sh
 make overview-api-demo-debug
+```
+
+Нативный пример grep и отладка
+
+```sh
+make grep-demo
+make grep-demo-debug
 ```
 
 Бенчмарк overview, раскидывает файлы по ядрам, прогрев и 7 замеров каждого режима
@@ -117,48 +193,6 @@ tty
 
 ```sh
 make overview-api-demo-debug GDB='gdb -tui -ex "set inferior-tty /dev/pts/7"'
-```
-
-## Каталог с логами
-
-```sh
-./build/logq --overview ./logs --all
-./build/logq --grep -n ERROR ./logs
-```
-
-LogQ рекурсивно читает обычные файлы каталога и выводит пути относительно его корня. Вместо каталога можно передать архив `.tar.gz`.
-
-## Grep
-
-```sh
-make
-./build/logq --grep ERROR res/archive_cpp2.tar.gz
-./build/logq --grep -n --max-matches 3 'ERROR|WARN' res/archive_cpp2.tar.gz
-./build/logq --grep -c ERROR res/archive_cpp2.tar.gz
-```
-
-Нативный пример и отладка
-
-```sh
-make grep-demo
-make grep-demo-debug
-```
-
-## Diagnose
-
-Собери `make` и передай каталог со скачанными логами OpenStack или архив `.tar.gz`:
-
-```sh
-./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml --workers 1 --timings /path/to/zuul-logs
-./build/logq --diagnose --config examples/diagnose/openstack-tempest.yaml --workers 4 --timings /path/to/zuul-logs
-```
-
-Пути в профиле относятся к корню каталога или распакованного архива. Отчёт показывает найденные правила и строки с номерами. `--timings` измеряет поиск отдельно от подготовки входа.
-
-Пример с тестовым архивом из репозитория
-
-```sh
-./build/logq --diagnose --config examples/diagnose/sample-archive.yaml res/archive_cpp2.tar.gz
 ```
 
 ## Как мы работаем

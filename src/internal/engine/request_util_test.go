@@ -59,6 +59,23 @@ func TestPrepareRequestForGrep(t *testing.T) {
 			},
 		},
 		{
+			name: "Workers alongside grep options",
+			args: []string{"-c", "--workers", "4", "ERROR", "logs.tar.gz"},
+			want: GrepRequest{
+				ArchiveNamePrepared: true,
+				ArchiveName:         "logs.tar.gz",
+				PatternPrepared:     true,
+				PatternStrings:      []string{"ERROR"},
+				CountOnlyFlag:       true,
+				Workers:             4,
+			},
+		},
+		{
+			name:        "Worker count exceeds the engine range",
+			args:        []string{"--workers=4294967296", "ERROR", "logs.tar.gz"},
+			errHappened: true,
+		},
+		{
 			name: "Alternation",
 			args: []string{"ERROR|WARN|WARNING", "logs.tar.gz"},
 			want: GrepRequest{
@@ -219,6 +236,26 @@ func TestPrepareRequestForOverview(t *testing.T) {
 			name: "Show all files",
 			args: []string{"logs.tar.gz", "--all"},
 			want: OverviewRequest{ArchiveName: "logs.tar.gz", AllOption: true},
+		},
+		{
+			name: "Show all files with an inline worker count",
+			args: []string{"logs", "--all", "--workers=4"},
+			want: OverviewRequest{ArchiveName: "logs", AllOption: true, Workers: 4},
+		},
+		{
+			name: "Workers before another option",
+			args: []string{"logs", "--workers", "1", "--all"},
+			want: OverviewRequest{ArchiveName: "logs", AllOption: true, Workers: 1},
+		},
+		{
+			name:        "Missing worker count",
+			args:        []string{"logs", "--workers"},
+			errHappened: true,
+		},
+		{
+			name:        "Zero workers",
+			args:        []string{"logs", "--workers=0"},
+			errHappened: true,
 		},
 		{
 			name:        "Duplicate all flag",
