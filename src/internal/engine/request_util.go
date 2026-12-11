@@ -39,7 +39,7 @@ func PrepareRequestForOverview(args []string) (*OverviewRequest, error) {
 	}
 
 	for _, s := range args[1:] {
-		if err := processOverviewFlag(&req, s); err != nil {
+		if err := ProcessOverviewFlag(&req, s); err != nil {
 			return nil, err
 		}
 	}
@@ -47,7 +47,7 @@ func PrepareRequestForOverview(args []string) (*OverviewRequest, error) {
 	return &req, nil
 }
 
-func processOverviewFlag(req *OverviewRequest, s string) error {
+func ProcessOverviewFlag(req *OverviewRequest, s string) error {
 	switch s {
 	case AllFlag:
 		if req.AllOption {
@@ -112,7 +112,7 @@ func PrepareRequestForGrep(args []string) (*GrepRequest, error) {
 	trackingMap := make(map[string]int, 2)
 
 	for currArgI < len(args) {
-		currArgI, err = processGrepArg(&req, args, currArgI, trackingMap)
+		currArgI, err = ProcessGrepArg(&req, args, currArgI, trackingMap)
 		if err != nil {
 			return nil, fmt.Errorf("Error while preparing request for grep: %w", err)
 		}
@@ -140,7 +140,7 @@ it takes args slice, current index in args
 processes flag and take argument for flag in source slice
 return new index after processing
 */
-func processGrepArg(req *GrepRequest, args []string, currI int, trackingMap map[string]int) (int, error) {
+func ProcessGrepArg(req *GrepRequest, args []string, currI int, trackingMap map[string]int) (int, error) {
 	if len(args) <= currI {
 		return 0, errors.New("You can't pass index which is more than slice len")
 	}
@@ -192,13 +192,13 @@ func processGrepArg(req *GrepRequest, args []string, currI int, trackingMap map[
 
 		//processing pattern
 		req.PatternPrepared = true
-		req.PatternStrings = processGrepPattern(args[currI])
+		req.PatternStrings = ProcessGrepPattern(args[currI])
 		trackingMap[PatternArgForMap] = currI
 
 		return currI + 1, nil
 	}
 }
 
-func processGrepPattern(pattern string) []string {
+func ProcessGrepPattern(pattern string) []string {
 	return strings.Split(pattern, "|")
 }

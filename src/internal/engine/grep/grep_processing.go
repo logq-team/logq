@@ -12,6 +12,11 @@ import (
 	"time"
 )
 
+type GrepOptionsForOutput struct {
+	CountOnlyFlag bool
+	LineNumFlag   bool
+}
+
 func HandleGrep(req *engine.GrepRequest) (string, error) {
 	input, err := archive.OpenInput(req.ArchiveName)
 	if err != nil {
@@ -47,15 +52,32 @@ func HandleGrep(req *engine.GrepRequest) (string, error) {
 		return "", fmt.Errorf("Error in HandleGrep: %w", err)
 	}
 
-	return PrepareGrepOutput(req, input.Root, paths, &res, seconds), nil
+	return PrepareGrepOutput(
+		GrepOptionsForOutput{
+			req.CountOnlyFlag,
+			req.LineNumFlag,
+		}, input.Root, paths, &res, seconds), nil
 }
 
-// TODO можно распараллелить
-func PrepareGrepOutput(req *engine.GrepRequest,
+func PrepareGrepOutput(req GrepOptionsForOutput,
 	rootDir string,
 	paths []string,
 	grepResult *cppengine.GrepResult,
 	seconds float64) string {
+
+	output, matchingLines := PrepareGrepOutputWithParams(req, rootDir, paths, grepResult)
+	output.WriteString(fmt.Sprintf("%d files, %d matches, %.1f seconds\n",
+		len(grepResult.Files), matchingLines, seconds))
+
+	return output.String()
+}
+
+func PrepareGrepOutputWithParams(
+	req GrepOptionsForOutput,
+	rootDir string,
+	paths []string,
+	grepResult *cppengine.GrepResult,
+	) (outputBuilder strings.Builder, matchingLinesRes uint64) {
 	var output strings.Builder
 	var matchingLines uint64
 	for statI, fileStats := range grepResult.Files {
@@ -99,10 +121,8 @@ func PrepareGrepOutput(req *engine.GrepRequest,
 	if grepResult.Truncated {
 		output.WriteString("Warning: output limited by --max-matches; remaining matches are not shown\n")
 	}
-	output.WriteString(fmt.Sprintf("%d files, %d matches, %.1f seconds\n",
-		len(grepResult.Files), matchingLines, seconds))
 
-	return output.String()
+	return output, matchingLines
 }
 
 func statusToString(status cppengine.FileStatus) string {

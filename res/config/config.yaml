@@ -1,0 +1,7 @@
+sections:
+  warnings_slow:
+    max_matches: 20
+    show_line: true
+    contains_all:
+      - "WARNING"
+      - "slow"
